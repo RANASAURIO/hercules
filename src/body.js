@@ -71,7 +71,7 @@ Object.assign(EX_MUSCLES, {
   'press-smith': [['pecho'], ['hombros', 'triceps']], 'pullover-manc': [['pecho', 'dorsales'], ['triceps']],
   'dominadas-asist': [['dorsales'], ['biceps']], 'remo-invertido': [['dorsales'], ['biceps', 'trapecio']],
   'remo-pendlay': [['dorsales'], ['trapecio', 'lumbar', 'biceps']], 'remo-pecho-apoyado': [['dorsales'], ['trapecio', 'biceps']],
-  'jalon-unilateral': [['dorsales'], ['biceps']],
+  'jalon-unilateral': [['dorsales'], ['biceps']], 'remo-espalda-alta': [['trapecio', 'hombros'], ['dorsales', 'biceps']],
   'elev-lat-maq': [['hombros'], []], 'pajaros-maq': [['hombros'], ['trapecio']], 'press-landmine': [['hombros'], ['pecho', 'triceps']],
   'curl-z': [['biceps'], ['antebrazos']], 'curl-spider': [['biceps'], []], 'curl-bayesiano': [['biceps'], []],
   'curl-martillo-cuerda': [['biceps', 'antebrazos'], []],

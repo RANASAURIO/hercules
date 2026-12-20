@@ -181,18 +181,25 @@ A['rt-open'] = el => push({ v: 'routine', id: el.dataset.id });
 A['start-rt'] = el => startWorkout(el.dataset.id);
 A['start-free'] = () => startWorkout(null);
 
+// Ejercicio de plantilla → ejercicio de rutina: [ej, series, reps, descanso] o { ex, plan } (series detalladas)
+function tplItem(i) {
+  if (Array.isArray(i)) { const [ex, sets, reps, rest] = i; return { ex, sets, reps, rest }; }
+  const it = { ex: i.ex, rest: i.rest ?? null, plan: JSON.parse(JSON.stringify(i.plan)) };
+  planSync(it);
+  return it;
+}
 A.tpl = el => {
   const t = TEMPLATES.find(x => x.id === el.dataset.id);
   const s = openSheet({
     title: t.name,
-    body: `<p class="sub" style="margin-top:0">${esc(t.desc)}</p>${t.routines.map(r => `
-      <div class="mb" style="display:flex;gap:12px;align-items:flex-start">${bodySvg(routineLoad({ items: r.items.map(([ex, sets]) => ({ ex, sets })) }), SCALE_SESSION, { mini: true })}<div><div style="font-weight:700">${esc(r.name)} <span class="muted" style="font-weight:400">${daysText(r.days)}</span></div>
-      <div class="sub" style="font-size:15px">${r.items.map(i => `${esc(exById(i[0]).n)} <span class="muted num">${i[1]}×${i[2]}</span>`).join('<br>')}</div></div></div>`).join('')}
+    body: `<p class="sub" style="margin-top:0">${esc(t.desc)}</p>${t.routines.map(r => { const items = r.items.map(tplItem); return `
+      <div class="mb" style="display:flex;gap:12px;align-items:flex-start">${bodySvg(routineLoad({ items }), SCALE_SESSION, { mini: true })}<div><div style="font-weight:700">${esc(r.name)} <span class="muted" style="font-weight:400">${daysText(r.days)}</span></div>
+      <div class="sub" style="font-size:15px">${items.map(i => `${esc(exById(i.ex).n)} <span class="muted num">${i.sets}×${esc(i.reps)}</span>`).join('<br>')}</div></div></div>`; }).join('')}
       <p class="muted" style="font-size:14px">Se añaden como rutinas normales: puedes cambiar ejercicios, series y días cuando quieras.</p>
       <button class="btn primary block" data-tpl-ok>Añadir ${t.routines.length} rutinas</button>`,
     onMount: e => e.querySelector('[data-tpl-ok]').addEventListener('click', () => {
       let ord = Math.max(0, ...live('rt').map(r => r.ord || 0));
-      for (const r of t.routines) put('rt', { id: uid(), name: r.name, days: [...r.days], ord: ++ord, items: r.items.map(([ex, sets, reps, rest]) => ({ ex, sets, reps, rest })) });
+      for (const r of t.routines) put('rt', { id: uid(), name: r.name, days: [...r.days], ord: ++ord, items: r.items.map(tplItem) });
       closeSheet(s);
       toast(`Añadiste la plantilla ${t.name}`);
     })
@@ -214,11 +221,12 @@ VIEWS.routine = ({ id }) => {
         <button class="icon-btn sm" data-a="rt-mv" data-id="${id}" data-k="${i}" data-dir="-1" aria-label="Subir" ${i === 0 ? 'disabled' : ''}>${IC('up')}</button>
         <button class="icon-btn sm" data-a="rt-mv" data-id="${id}" data-k="${i}" data-dir="1" aria-label="Bajar" ${i === items.length - 1 ? 'disabled' : ''}>${IC('down')}</button>
         <button class="icon-btn sm" data-a="rt-rm" data-id="${id}" data-k="${i}" aria-label="Quitar">${IC('x')}</button></div>
-        <div class="rt-grid">
+        ${it.plan ? planEditor(id, i, it) : `<div class="rt-grid">
           <label><span>Series</span><input inputmode="numeric" data-i="rt-f" data-f="sets" data-id="${id}" data-k="${i}" value="${esc(it.sets)}"></label>
           <label><span>${exById(it.ex).t === 't' ? 'Segundos' : exById(it.ex).t === 'c' ? 'Minutos' : 'Reps objetivo'}</span><input data-i="rt-f" data-f="reps" data-id="${id}" data-k="${i}" value="${esc(it.reps)}"></label>
           <label><span>Descanso (s)</span><input inputmode="numeric" data-i="rt-f" data-f="rest" data-id="${id}" data-k="${i}" value="${esc(it.rest ?? '')}" placeholder="${S.settings.rest}"></label>
-        </div>
+        </div>`}
+        ${['w', 'bw'].includes(exById(it.ex).t) ? `<button class="link rt-plan-t" data-a="rt-plan" data-id="${id}" data-k="${i}">${it.plan ? 'Usar series simples' : 'Series detalladas: aproximación, top set y back-off'}</button>` : ''}
       </div>`).join('')}</div>` : `<div class="note">Añade los ejercicios de esta rutina. En cada uno eliges series, repeticiones objetivo y descanso.</div>`}
     <button class="btn block mt" data-a="rt-add" data-id="${id}">${IC('plus')}Añadir ejercicios</button>
     <button class="btn primary block mt" data-a="start-rt" data-id="${id}" ${items.length ? '' : 'disabled'}>${IC('play')}Empezar esta rutina</button>`;
@@ -234,6 +242,92 @@ I['rt-f'] = el => {
   if (f === 'reps') it.reps = el.value.trim();
   else { const n = parseInt(el.value, 10); it[f] = isNaN(n) ? (f === 'sets' ? 1 : null) : Math.max(f === 'sets' ? 1 : 0, Math.min(f === 'sets' ? 20 : 900, n)); }
   put('rt', r, { quiet: true });
+};
+// Editor de series detalladas: una fila por grupo de series iguales (tipo, series, reps, peso y descanso)
+const KIND_REST = { '': 90, warm: 60, top: 180, back: 120 }; // descanso sugerido al crear filas
+function planEditor(id, i, it) {
+  const ex = exById(it.ex), wl = ex.t === 'bw' ? 'Lastre' : 'Peso';
+  const rows = it.plan.rows;
+  const field = (j, f, label, val, ph, mode, l) => `<label><span>${label}</span><input inputmode="${mode}" data-i="rt-p" data-row="${j}" data-f="${f}" data-id="${id}" data-k="${i}" value="${esc(val)}" placeholder="${esc(ph)}" aria-label="${label}, fila ${j + 1} (${l.toLowerCase()})"></label>`;
+  const btn = (a, j, icon, label, extra = '') => `<button class="icon-btn sm" data-a="${a}" data-id="${id}" data-k="${i}" data-row="${j}" ${extra} aria-label="${label}">${IC(icon)}</button>`;
+  return `<div class="rt-plan">${rows.map((x, j) => {
+    const k = x.k || '', l = KIND_NAME[k];
+    return `<div class="rt-plan-g ${k ? 'k-' + k : ''}"><div class="rt-plan-h">
+        <button class="set-n ${k ? 'k-' + k : ''}" data-a="rt-row-kind" data-id="${id}" data-k="${i}" data-row="${j}" aria-label="Tipo: ${l}. Toca para cambiarlo">${KIND_TAG[k] || 'E'}</button>
+        <span class="grow">${l}</span>
+        ${btn('rt-row-mv', j, 'up', 'Subir fila', `data-dir="-1" ${j === 0 ? 'disabled' : ''}`)}
+        ${btn('rt-row-mv', j, 'down', 'Bajar fila', `data-dir="1" ${j === rows.length - 1 ? 'disabled' : ''}`)}
+        ${btn('rt-row-rm', j, 'x', 'Quitar fila')}
+      </div>
+      <div class="rt-grid rt-grid4">
+        ${field(j, 'n', 'Series', x.n ?? 0, '0', 'numeric', l)}
+        ${field(j, 'r', 'Reps', x.r || '', '—', 'text', l)}
+        ${field(j, 'w', `${wl} (${wUnit()})`, x.w != null ? fmtN(roundDisp(toDisp(x.w)), 2, false) : '', '—', 'decimal', l)}
+        ${field(j, 'rest', 'Descanso (s)', x.rest ?? '', it.rest ?? S.settings.rest, 'numeric', l)}
+      </div></div>`;
+  }).join('')}
+    <button class="btn block" data-a="rt-row-add" data-id="${id}" data-k="${i}">${IC('plus')}Añadir fila</button>
+    <p class="muted" style="font-size:12px;margin:0">Toca la letra para cambiar el tipo: E efectiva, A aproximación, T top set, B back-off.</p></div>`;
+}
+// it.sets y it.reps se mantienen al día (series efectivas y reps del top set) para el resto de la app.
+// Cambiar de modo no borra nada: el modo que se deja queda guardado (savedPlan / savedSimple)
+// y se recupera al volver a él.
+A['rt-plan'] = el => {
+  const r = S.rt[el.dataset.id], it = r.items[+el.dataset.k];
+  if (it.plan) {
+    it.savedPlan = it.plan;
+    delete it.plan;
+    if (it.savedSimple) { it.sets = it.savedSimple.sets; it.reps = it.savedSimple.reps; delete it.savedSimple; }
+  } else {
+    it.savedSimple = { sets: it.sets, reps: it.reps };
+    if (it.savedPlan) { it.plan = normPlan(it.savedPlan); delete it.savedPlan; }
+    else {
+      const n = Math.max(1, it.sets || 3);
+      it.plan = { rows: [{ k: 'warm', n: 2, r: '5', rest: KIND_REST.warm }, { k: 'top', n: 1, r: it.reps || '', rest: KIND_REST.top }] };
+      if (n > 1) it.plan.rows.push({ k: 'back', n: n - 1, r: it.reps || '', rest: KIND_REST.back });
+    }
+    planSync(it);
+  }
+  put('rt', r);
+};
+const planRow = el => { const r = S.rt[el.dataset.id], it = r && r.items[+el.dataset.k]; return { r, it, rows: it && it.plan ? it.plan.rows : null, j: +el.dataset.row }; };
+I['rt-p'] = el => {
+  const { r, it, rows, j } = planRow(el);
+  const x = rows && rows[j];
+  if (!x) return;
+  const f = el.dataset.f;
+  if (f === 'r') x.r = el.value.trim().slice(0, 20);
+  else if (f === 'w') { const v = parseNum(el.value); if (isNaN(v) || v < 0) delete x.w; else x.w = Math.round(fromDisp(v) * 1000) / 1000; }
+  else if (f === 'rest') { const v = parseInt(el.value, 10); if (isNaN(v)) delete x.rest; else x.rest = Math.max(0, Math.min(3600, v)); }
+  else { const n = parseInt(el.value, 10); x.n = isNaN(n) ? 0 : Math.max(0, Math.min(20, n)); }
+  planSync(it);
+  put('rt', r, { quiet: true });
+};
+// Fila nueva: copia la última (después de un top set vienen los back-off)
+A['rt-row-add'] = el => {
+  const { r, it, rows } = planRow(el); if (!rows) return;
+  const last = rows[rows.length - 1];
+  const k = last ? (last.k === 'top' ? 'back' : last.k || '') : 'top';
+  rows.push(last ? { ...last, k, rest: last.k === k ? last.rest : KIND_REST[k] } : { k, n: 1, r: it.reps || '', rest: KIND_REST[k] });
+  planSync(it); put('rt', r);
+};
+A['rt-row-rm'] = el => {
+  const { r, it, rows, j } = planRow(el); if (!rows || !rows[j]) return;
+  const [gone] = rows.splice(j, 1);
+  planSync(it); put('rt', r);
+  toast('Fila quitada', 'Deshacer', () => { rows.splice(j, 0, gone); planSync(it); put('rt', r); });
+};
+A['rt-row-mv'] = el => {
+  const { r, it, rows, j } = planRow(el), t = j + +el.dataset.dir;
+  if (!rows || t < 0 || t >= rows.length) return;
+  [rows[j], rows[t]] = [rows[t], rows[j]];
+  planSync(it); put('rt', r);
+};
+// Efectiva → A → T → B → efectiva (como el número de la serie en el entreno)
+A['rt-row-kind'] = el => {
+  const { r, it, rows, j } = planRow(el); if (!rows || !rows[j]) return;
+  rows[j].k = KIND_NEXT[rows[j].k || ''];
+  planSync(it); put('rt', r);
 };
 A['rt-day'] = el => {
   const r = S.rt[el.dataset.id], d = +el.dataset.d;
@@ -311,10 +405,9 @@ VIEWS.wo = ({ id }) => {
   const exHtml = (w.items || []).map(it => {
     const ex = exById(it.ex);
     const myPr = prs.filter(p => p.ex === it.ex);
-    let n = 0;
     return `<div class="card mt"><div style="display:flex;gap:8px;align-items:baseline"><button class="link" style="font-size:17px;text-align:left;flex:1;padding:0" data-a="ex-open" data-id="${esc(it.ex)}">${esc(ex.n)}</button>${myPr.map(p => `<span class="pr-badge">${p.label} ${prText(p)}</span>`).join(' ')}</div>
       ${it.note ? `<div class="sub" style="font-size:14px;margin-top:4px">${esc(it.note)}</div>` : ''}
-      <div class="hist-sets" style="margin-top:10px">${(it.sets || []).map(s => `<span class="sc ${s.warm ? 'w' : ''}"><i>${s.warm ? 'C' : ++n}</i>${setLabel(ex, s)}</span>`).join('')}</div></div>`;
+      <div class="hist-sets" style="margin-top:10px">${setChips(ex, it.sets)}</div></div>`;
   }).join('');
   return `${topBar(w.name || 'Entreno', { backBtn: true, right: `<button class="icon-btn" data-a="wo-menu" data-id="${id}" aria-label="Más opciones">${IC('more')}</button>` })}
     <div class="sub" style="margin:-4px 0 14px">${fmtDate(w.start, { long: true })}, ${fmtTime(w.start)}</div>
@@ -323,7 +416,7 @@ VIEWS.wo = ({ id }) => {
     <div class="stat"><div class="v">${fmtCompact(toDisp(sm.vol))}<small>${wUnit()}</small></div><div class="l">volumen</div></div></div>
     ${w.note ? `<div class="note mt">${esc(w.note)}</div>` : ''}
     ${exHtml}
-    <p class="muted" style="font-size:13px;margin-top:14px">Las series marcadas con C son de calentamiento: no cuentan para récords ni volumen.</p>`;
+    <p class="muted" style="font-size:13px;margin-top:14px">A: aproximación, no cuenta para récords ni volumen. T: top set. B: back-off.</p>`;
 };
 A['wo-menu'] = el => {
   const w = S.wo[el.dataset.id];
@@ -462,9 +555,8 @@ VIEWS.ex = ({ id }) => {
     ${ex.t === 'w' && mk === 'e1rm' ? '<div class="muted" style="font-size:12px;margin-top:6px">1RM estimado con la fórmula de Epley, a partir de tu mejor serie de 15 reps o menos.</div>' : ''}</div>`;
 
   const hist = h.slice().reverse().slice(0, 50).map(x => {
-    let n = 0;
     return `<button class="row" data-a="wo-open" data-id="${x.wo.id}" style="align-items:flex-start"><span class="grow"><span class="t" style="font-size:15px">${fmtDate(x.wo.start)} <span class="muted" style="font-weight:400">${esc(x.wo.name || '')}</span></span>
-      <span class="hist-sets" style="margin-top:6px">${x.sets.map(s => `<span class="sc ${s.warm ? 'w' : ''}"><i>${s.warm ? 'C' : ++n}</i>${setLabel(ex, s)}</span>`).join('')}</span></span></button>`;
+      <span class="hist-sets" style="margin-top:6px">${setChips(ex, x.sets)}</span></span></button>`;
   }).join('');
   return `${head}<div class="prs">${tiles}</div>${chart}<div class="section"><h2>Historial</h2><span class="muted" style="font-size:14px">${plural(h.length, 'sesión', 'sesiones')}</span></div><div class="group">${hist}</div>`;
 };

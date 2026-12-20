@@ -70,7 +70,7 @@ function plural(n, one, many) { return `${fmtN(n, 0)} ${n === 1 ? one : many}`; 
 // =====================================================================
 // No cambies estas claves: ahí viven los datos de quienes ya usan la app.
 const LS_KEY = 'hierro.v1', LS_ACTIVE = 'hierro.active';
-const DEFAULT_SETTINGS = { unit: 'kg', rest: 90, bar: 20, sound: true, vib: true, theme: 'auto', goal: null, wake: true, u: 0 };
+const DEFAULT_SETTINGS = { unit: 'kg', rest: 90, bar: 20, sound: true, vib: true, theme: 'auto', goal: null, wake: true, rem: false, remH: 17, remM: 0, platesKg: [20, 10, 5, 2.5], platesLb: [45, 35, 25, 10, 5, 2.5], u: 0 };
 const S = { settings: { ...DEFAULT_SETTINGS }, ex: {}, rt: {}, wo: {}, bw: {} };
 const KINDS = ['ex', 'rt', 'wo', 'bw'];
 let VER = 0; // sube con cada cambio; invalida cálculos en caché
@@ -87,6 +87,11 @@ function loadLocal() {
     if (j) {
       S.settings = { ...DEFAULT_SETTINGS, ...(j.settings || {}) };
       for (const k of KINDS) S[k] = j[k] || {};
+      // series detalladas guardadas con el formato anterior ({a, t, b}) pasan a filas
+      for (const r of Object.values(S.rt)) for (const it of (r && r.items) || []) {
+        if (it.plan && !Array.isArray(it.plan.rows)) it.plan = normPlan(it.plan);
+        if (it.savedPlan && !Array.isArray(it.savedPlan.rows)) it.savedPlan = normPlan(it.savedPlan);
+      }
     }
   } catch (e) {}
   VER++;
@@ -103,6 +108,7 @@ function put(kind, rec, opts = {}) {
   S[kind][rec.id] = rec;
   VER++;
   saveLocal();
+  syncReminders();
   if (!opts.quiet) scheduleRender();
   return rec;
 }
@@ -118,6 +124,7 @@ function putSettings(patch) {
   Object.assign(S.settings, patch, { u: now() });
   VER++;
   saveLocal();
+  syncReminders();
   applyTheme();
   scheduleRender();
 }
@@ -164,7 +171,9 @@ const CLEAN = {
     const days = [...new Set(asList(r.days).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))];
     const items = asList(r.items).filter(it => it && idOk(it.ex)).map(it => ({
       ...it, sets: numOk(it.sets, 1, 99) ? Math.round(it.sets) : 3, reps: capStr(String(it.reps ?? ''), 20),
-      rest: numOk(it.rest, 0, 3600) ? it.rest : undefined
+      rest: numOk(it.rest, 0, 3600) ? it.rest : undefined, plan: cleanPlan(it.plan), savedPlan: cleanPlan(it.savedPlan),
+      savedSimple: it.savedSimple && typeof it.savedSimple === 'object' && numOk(it.savedSimple.sets, 1, 99)
+        ? { sets: Math.round(it.savedSimple.sets), reps: capStr(String(it.savedSimple.reps ?? ''), 20) } : undefined
     }));
     return { ...r, name: capStr(r.name, 120), days, items, ord: numOk(r.ord, -1e9, 1e9) ? r.ord : 0 };
   },
@@ -172,7 +181,7 @@ const CLEAN = {
     if (!idOk(r.id) || !numOk(r.start, 0, 1e14)) return null;
     const items = asList(r.items).filter(it => it && idOk(it.ex)).map(it => ({
       ...it, note: it.note == null ? undefined : capStr(it.note, 2000),
-      sets: asList(it.sets).filter(s => s && typeof s === 'object' && !Array.isArray(s)).map(s => ({ ...s, w: numOk(s.w, 0, 1e5) ? s.w : 0, r: numOk(s.r, 0, 1e6) ? s.r : 0 }))
+      sets: asList(it.sets).filter(s => s && typeof s === 'object' && !Array.isArray(s)).map(s => ({ ...s, w: numOk(s.w, 0, 1e5) ? s.w : 0, r: numOk(s.r, 0, 1e6) ? s.r : 0, k: s.k === 'top' || s.k === 'back' ? s.k : undefined }))
     }));
     return {
       ...r, name: capStr(r.name, 120), note: capStr(r.note, 4000), items,
@@ -185,15 +194,29 @@ const CLEAN = {
     return { ...r };
   }
 };
+function cleanPlan(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return undefined;
+  const rows = asList(normPlan(p).rows).slice(0, 30).filter(x => x && typeof x === 'object' && !Array.isArray(x)).map(x => {
+    const row = { k: ['warm', 'top', 'back'].includes(x.k) ? x.k : '', n: Number.isInteger(x.n) && x.n >= 0 && x.n <= 20 ? x.n : 0, r: capStr(String(x.r ?? ''), 20) };
+    if (numOk(x.w, 0, 1e4)) row.w = x.w;
+    if (Number.isInteger(x.rest) && x.rest >= 0 && x.rest <= 3600) row.rest = x.rest;
+    return row;
+  });
+  return { rows };
+}
 function cleanSettings(s) {
   if (!s || typeof s !== 'object') return null;
   const o = {};
   if (s.unit === 'kg' || s.unit === 'lb') o.unit = s.unit;
   if (numOk(s.rest, 0, 3600)) o.rest = s.rest;
   if (numOk(s.bar, 0, 1000)) o.bar = s.bar;
-  for (const k of ['sound', 'vib', 'wake']) if (typeof s[k] === 'boolean') o[k] = s[k];
+  for (const k of ['sound', 'vib', 'wake', 'rem']) if (typeof s[k] === 'boolean') o[k] = s[k];
   if (['auto', 'light', 'dark'].includes(s.theme)) o.theme = s.theme;
   if (s.goal === null || numOk(s.goal, 1, 1000)) o.goal = s.goal;
+  if (Number.isInteger(s.remH) && s.remH >= 0 && s.remH <= 23) o.remH = s.remH;
+  // discos disponibles: solo pesos que existen en la calculadora
+  for (const [k, list] of [['platesKg', PLATES_KG], ['platesLb', PLATES_LB]]) if (Array.isArray(s[k])) { const ok = list.map(p => p.w).filter(w => s[k].includes(w)); if (ok.length) o[k] = ok; }
+  if (Number.isInteger(s.remM) && s.remM >= 0 && s.remM <= 59) o.remM = s.remM;
   return o;
 }
 // Devuelve la copia limpia, o null si no es una copia de la app
@@ -338,6 +361,59 @@ function weekStreak() {
   if (!weeks.has(cur)) cur -= 7 * DAY; // la semana en curso todavía no rompe la racha
   while (weeks.has(cur)) { n++; cur = startOfWeek(cur - 3 * DAY); }
   return n;
+}
+
+// Tipo de serie: '' normal, 'warm' aproximación (warm: 1, no cuenta para récords ni volumen),
+// 'top' top set y 'back' back-off (k: 'top' | 'back'; cuentan como series efectivas)
+const setKind = s => s.warm ? 'warm' : (s.k === 'top' || s.k === 'back' ? s.k : '');
+const KIND_TAG = { warm: 'A', top: 'T', back: 'B' };
+const KIND_NAME = { '': 'Efectiva', warm: 'Aproximación', top: 'Top set', back: 'Back-off' };
+const KIND_NEXT = { '': 'warm', warm: 'top', top: 'back', back: '' };
+// Serie de la vez anterior que corresponde: mismo tipo y mismo orden dentro del tipo;
+// si antes no hubo de ese tipo, la serie efectiva en la misma posición.
+function prevFor(prevSets, kind, idxInKind, workIdx) {
+  const same = prevSets.filter(s => setKind(s) === kind);
+  if (same.length) return { p: same[idxInKind] || null, ph: same[idxInKind] || same[same.length - 1] };
+  if (kind === 'warm') return { p: null, ph: null };
+  const work = prevSets.filter(s => !s.warm);
+  return { p: work[workIdx] || null, ph: work[workIdx] || work[work.length - 1] || null };
+}
+function setChips(ex, sets) {
+  let n = 0;
+  return (sets || []).map(s => { const k = setKind(s); return `<span class="sc ${k ? 'k-' + k : ''}"><i>${KIND_TAG[k] || ++n}</i>${setLabel(ex, s)}</span>`; }).join('');
+}
+// Plan de series de una rutina: { a, t, b } con {n, r, w?, rest?} → lista de series con su tipo, reps, peso (kg) y descanso (s)
+// Series detalladas de una rutina: { rows: [{k, n, r, w?, rest?}] }, una fila por grupo de series iguales.
+// k: '' efectiva, 'warm' aproximación, 'top' top set, 'back' back-off; w en kg; rest en segundos.
+// Las versiones anteriores guardaban { a, t, b } (un grupo por tipo): normPlan lo convierte.
+function normPlan(p) {
+  if (!p || typeof p !== 'object') return null;
+  if (Array.isArray(p.rows)) return p;
+  const rows = [];
+  for (const [g, k] of [['a', 'warm'], ['t', 'top'], ['b', 'back']]) {
+    const x = p[g];
+    if (!x || !x.n) continue;
+    const row = { k, n: x.n, r: x.r || '' };
+    if (x.w != null) row.w = x.w;
+    if (x.rest != null) row.rest = x.rest;
+    rows.push(row);
+  }
+  return { rows };
+}
+// Lista de series (tipo, reps, peso y descanso) en el orden en que se hacen
+function planKinds(plan) {
+  const out = [];
+  for (const row of (normPlan(plan) || { rows: [] }).rows) {
+    for (let i = 0; i < (row.n || 0); i++) out.push({ kind: row.k || '', reps: row.r || '', w: row.w != null ? row.w : null, rest: row.rest != null ? row.rest : null });
+  }
+  return out;
+}
+// Con plan, sets y reps de la rutina reflejan las series efectivas y las reps del top set
+function planSync(it) {
+  const rows = it.plan.rows;
+  it.sets = Math.max(1, rows.filter(x => x.k !== 'warm').reduce((a, x) => a + (x.n || 0), 0));
+  const main = rows.find(x => x.k === 'top') || rows.find(x => x.k !== 'warm') || rows[0];
+  it.reps = main ? main.r || '' : '';
 }
 
 function setLabel(ex, s) {

@@ -52,7 +52,48 @@
 
     if-eq v0, v1, :cond_keep
 
+    const/4 v1, 0x4
+
+    if-eq v0, v1, :cond_ask
+
     :cond_end
+    return-void
+
+    # permiso de notificaciones: solo existe desde Android 13 (API 33)
+    :cond_ask
+    sget v8, Landroid/os/Build$VERSION;->SDK_INT:I
+
+    const/16 v4, 0x21
+
+    if-lt v8, v4, :cond_granted
+
+    const-string v3, "android.permission.POST_NOTIFICATIONS"
+
+    invoke-virtual {v2, v3}, Landroid/content/Context;->checkSelfPermission(Ljava/lang/String;)I
+
+    move-result v4
+
+    if-eqz v4, :cond_granted
+
+    const/4 v4, 0x1
+
+    new-array v4, v4, [Ljava/lang/String;
+
+    const/4 v5, 0x0
+
+    aput-object v3, v4, v5
+
+    const/16 v5, 0x2c
+
+    invoke-virtual {v2, v4, v5}, Landroid/app/Activity;->requestPermissions([Ljava/lang/String;I)V
+
+    return-void
+
+    :cond_granted
+    const/4 v4, 0x1
+
+    invoke-virtual {v2, v4}, Lcom/hierro/gym/MainActivity;->notifyPerm(Z)V
+
     return-void
 
     :cond_save

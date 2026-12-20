@@ -31,7 +31,7 @@ En Windows, si `python` no existe, usa `py`. Requisitos: Python 3.10+ con Pillow
 
 ```
 src/              código fuente (se concatena en un solo HTML)
-  data.js         MUSCLES (grupos), EQUIP, BUILTIN_EXERCISES (146), TEMPLATES (plantillas de rutinas), discos
+  data.js         MUSCLES (grupos), EQUIP, BUILTIN_EXERCISES (147), TEMPLATES (plantillas de rutinas), discos
   core.js         utilidades, estado S, guardado local, revisión de copias importadas, estadísticas y récords
   ui.js           iconos, navegación, render(), hojas (modales), toasts, selector de ejercicios, botón atrás
   views.js        pantallas: Inicio, Rutinas, editor de rutina, Historial, detalle de entreno, Progreso, ejercicio, Peso
@@ -63,17 +63,18 @@ El orden de concatenación está en `JS_ORDER` dentro de `build.py`. Todo compar
 - **Eventos:** delegación global. `data-a="nombre"` en un elemento llama a `A.nombre(el, ev)`. `data-i="nombre"` en un input llama a `I.nombre(el)` en cada pulsación.
 - **Estado:** el objeto `S` tiene `settings`, `ex` (ejercicios propios), `rt` (rutinas), `wo` (entrenos) y `bw` (peso). Para cambiar datos usa siempre `put(kind, rec)`, `remove(kind, id)` (deja una marca `del: 1`), `restore()` y `putSettings(patch)`. Así se actualizan la marca de tiempo `u` y el guardado local.
 - **Modelos:**
-  - Rutina: `{id, name, days:[0-6], items:[{ex, sets, reps:'8-12', rest}], ord}`
-  - Entreno: `{id, name, rid, start, end, note, items:[{ex, note?, sets:[{w, r, warm?}]}]}`
+  - Rutina: `{id, name, days:[0-6], items:[{ex, sets, reps:'8-12', rest, plan?}], ord}`. `plan` (series detalladas) es `{rows: [{k, n, r, w?, rest?}]}`: una fila por grupo de series iguales, en orden, con su tipo (`k`: `''` efectiva, `'warm'` aproximación, `'top'`, `'back'`), cuántas series, qué reps, qué peso (en kg) y cuánto descanso (s). Las versiones anteriores guardaban `{a, t, b}`: `normPlan()` lo convierte (`loadLocal` y `cleanPlan` lo hacen solos). `planSync(it)` mantiene `sets` y `reps` al día. En el entreno, cada serie guarda su `rest` y `restOfSet()` lo usa para el temporizador. Con plan, `sets` y `reps` se mantienen al día (series efectivas y reps del top set). Al cambiar de modo nada se borra: el plan inactivo queda en `savedPlan` y las series simples en `savedSimple: {sets, reps}`, y se recuperan al volver.
+  - Entreno: `{id, name, rid, start, end, note, items:[{ex, note?, sets:[{w, r, warm?, k?}]}]}`. Tipo de serie: `warm: 1` = aproximación (no cuenta para récords ni volumen); `k: 'top'` = top set y `k: 'back'` = back-off (cuentan como efectivas). Usa `setKind(s)`, `KIND_TAG`, `KIND_NAME`, `prevFor()` y `setChips()` de core.js en lugar de leer los campos a mano.
   - Peso: `{id, date:'AAAA-MM-DD', w}`
-  - Ajustes: `{unit, rest, bar, sound, vib, theme, goal, wake, bk?, bkLater?}` (`bk` = fecha de la última copia de seguridad).
+  - Ajustes: `{unit, rest, bar, sound, vib, theme, goal, wake, rem, remH, remM, platesKg, platesLb, bk?, bkLater?}` (`platesKg`/`platesLb` = discos disponibles para la calculadora, por defecto 20, 10, 5 y 2,5 kg; `rem` = recordatorios activos, `remH`:`remM` = hora del aviso, `bk` = fecha de la última copia de seguridad).
   - Los pesos se guardan **siempre en kg**; `toDisp`/`fromDisp` convierten a lb.
   - Significado de una serie según el tipo de ejercicio (`t`): `w` = kg × reps; `bw` = lastre × reps; `t` = segundos en `r`; `c` = km en `w` y minutos en `r`.
 - **Estadísticas:** `workouts()`, `exHistory()` (historial y récords) y otras funciones están memorizadas por `VER`, que sube con cada `put`.
 - **Entreno en curso:** `ACTIVE` (se guarda en `localStorage['hierro.active']`), se muestra en la capa `#layer`. `EDIT` es una copia de un entreno pasado que se está editando.
+- **Recordatorios (solo APK):** `syncReminders()` (settings.js) manda a Android, cada vez que cambian los datos o los ajustes, un título por día de la semana ("Hoy toca: Empuje", vacío si no hay rutina) y la fecha del último entreno. `Rem.smali` programa una alarma diaria a la hora elegida y, si ese día hay rutina y todavía no hay entreno registrado, muestra la notificación.
 - **Copias de seguridad:** `exportData()` arma el JSON (`app: 'hierro'`). La copia en Google Drive usa el diálogo "Guardar como" de Android (donde aparece Drive), el menú de compartir del navegador o una descarga. Inicio muestra un aviso si hay entrenos y la última copia tiene más de 14 días.
 - **Importar:** todo archivo pasa por `cleanBackup()` (core.js) antes de tocar `S`. Esa función quita claves peligrosas (`__proto__`…), valida ids, números, fechas y valores de listas cerradas, y conserva los campos desconocidos si son datos simples. **Si añades un campo que se muestra en pantalla o se usa como clave, valídalo también en `CLEAN`.**
-- **Android:** el WebView inyecta `window.HierroAndroid` (`IN_APK` es true) con `save(nombre, mime, texto)` para guardar archivos (solo acepta `application/json` y `text/csv`), `bars(oscuro)` para el color de las barras del sistema y `keepOn(encendida)` para mantener la pantalla encendida. El botón atrás nativo llama a `window.hierroBack()`, que devuelve true si la app lo manejó y false para salir. Android avisa el resultado de guardar con `window.hierroSaved(ok)`.
+- **Android:** el WebView inyecta `window.HierroAndroid` (`IN_APK` es true) con `save(nombre, mime, texto)` para guardar archivos (solo acepta `application/json` y `text/csv`), `bars(oscuro)` para el color de las barras del sistema, `keepOn(encendida)` para mantener la pantalla encendida, `remind(activo, hora, minuto, títulos, últimoEntreno)` para programar los recordatorios y `askNotify()` para pedir el permiso de notificaciones (responde con `window.hierroNotif(ok)`). El botón atrás nativo llama a `window.hierroBack()`, que devuelve true si la app lo manejó y false para salir. Android avisa el resultado de guardar con `window.hierroSaved(ok)`.
 
 ## Seguridad
 
@@ -119,6 +120,7 @@ Lienzo de 240×214, piso en y=204, tobillo de pie en `GY = 198`, figura de pie c
 - **Pose de frente:** `pel` (pelvis), `t`, `tl` (acortar el torso al inclinarse), `hl`, `shr` (encoger los hombros), `thl` (muslo acortado al estar sentado), `wr`/`wrL`/`wrS`, `ed`/`edL`, `an`/`anL`/`anP`, `kd`/`kdL`. Si no indicas el lado izquierdo, es el espejo del derecho.
 - **Accesorios** (`demo.js → drawProp`): `plate`, `db`, `kb`, `tower` + `cable` (polea), `bench`, `seat`, `tpad` (respaldo que sigue al torso), `pad`, `roll`, `lever`, `bar`, `box`, `rails` (Smith), `landmine`, `plat`, `rope`, `wheel`, `grip`, `pinch`, `treadmill`, `bike`, `rower`, `barF`/`dbF`/`dbV`/`hbar`/`cableC` (vista de frente), `jrope`. Se anclan a una articulación con `at: 'wr' | 'hand' | 'an' | 'sh' | 'hip' | …`, más `off` (desplazamiento normal) u `offT` (en ejes del torso).
 - **Ayudas** en `demos_a.js`: `STAND()`, `SEAT()`, `SUPB()` (boca arriba en banco), `INCL()`, `PUSH(ángulo)`, `tAt(cadera, hombro)`, `BENCHF`, `PB(r)` (disco), `DB()`, `SEATP()`, `BACKP()`, `CURL()`, `WRIST()` y `WRISTC()` (curl de muñeca en polea).
+- **Plantillas** (`TEMPLATES` en data.js): cada ejercicio es `[ejercicio, series, reps, descanso]` (series simples) o `TP(ejercicio, [tipo, series, reps, kg], …)` (series detalladas; tipo `A`, `T`, `B` o `E`, y el descanso sale del tipo).
 - Las partes del cuerpo del músculo principal se pintan solas en naranja (`hlOf` usa `EX_MUSCLES`).
 - Revisa la animación en el navegador: Progreso → Ver todos → el ejercicio. Tocar la animación la pausa.
 
@@ -137,17 +139,19 @@ No hay Gradle ni Android Studio: apktool compila el código nativo, escrito en *
 
 - `MainActivity.smali`: crea el WebView (JavaScript y DOM storage activos; sin acceso a archivos ni ubicación), carga `file:///android_asset/index.html`, maneja el botón atrás (llama a `hierroBack`), recibe los resultados de guardar archivo (código 42) y de elegir archivo (código 43).
 - `Client.smali`: `WebViewClient` que bloquea la navegación fuera de la app y abre los enlaces https en el navegador.
-- `Bridge.smali`: la interfaz `HierroAndroid` (`@JavascriptInterface`) con `save`, `bars` y `keepOn`. Cada método crea un `Op` y lo ejecuta en el hilo de la interfaz.
-- `Op.smali`: abre "Guardar como" (`ACTION_CREATE_DOCUMENT`), cambia los colores de las barras y activa o quita `FLAG_KEEP_SCREEN_ON`.
+- `Bridge.smali`: la interfaz `HierroAndroid` (`@JavascriptInterface`) con `save`, `bars`, `keepOn`, `remind` y `askNotify`. Cada método crea un `Op` y lo ejecuta en el hilo de la interfaz.
+- `Op.smali`: abre "Guardar como" (`ACTION_CREATE_DOCUMENT`), cambia los colores de las barras, activa o quita `FLAG_KEEP_SCREEN_ON` y pide el permiso de notificaciones (código 44).
+- `Rem.smali`: `BroadcastReceiver` de los recordatorios. Programa la alarma diaria (`setAndAllowWhileIdle`, sin permiso de alarmas exactas), muestra la notificación (canal "entreno", ícono `res/drawable/ic_notif.xml`) y se reprograma al reiniciar el teléfono o actualizar la app. Los datos viven en las SharedPreferences "hercules".
 - `Chrome.smali`: `onShowFileChooser` para que funcione `<input type="file">` (importar copias, también desde Drive).
 - `BackCb.smali`: si `hierroBack()` devuelve false, manda la app al fondo.
 - `res/`: nombre de la app ("Hércules"), colores, tema con la pantalla de carga nativa (`values-v31`) e ícono adaptativo.
-- `minSdk` 24, `targetSdk` 34, permisos `INTERNET` y `VIBRATE`.
+- `minSdk` 24, `targetSdk` 34, permisos `INTERNET`, `VIBRATE`, `POST_NOTIFICATIONS` y `RECEIVE_BOOT_COMPLETED`.
 
-Si tocas smali: respeta `.locals`, usa firmas exactas de la API de Android y vuelve a compilar con `build_apk.py`. Un cambio nativo no está terminado hasta que alguien lo prueba en un teléfono real. Si algún día hacen falta funciones nativas grandes (notificaciones con la app cerrada, widgets, iniciar sesión con Google), lo indicado es migrar a un proyecto Gradle o Capacitor, sin cambiar el paquete ni la llave.
+Si tocas smali: respeta `.locals`, usa firmas exactas de la API de Android y vuelve a compilar con `build_apk.py`. Un cambio nativo no está terminado hasta que alguien lo prueba en un teléfono real. Si algún día hacen falta funciones nativas grandes (widgets, iniciar sesión con Google), lo indicado es migrar a un proyecto Gradle o Capacitor, sin cambiar el paquete ni la llave.
 
 ## Limitaciones conocidas
 
 - El aviso de fin de descanso suena solo con la app abierta (la pantalla queda encendida durante el entreno).
+- Los recordatorios de entreno solo existen en el APK: la app web no puede avisar con la página cerrada sin un servidor. Android puede retrasarlos unos minutos para ahorrar batería.
 - Los datos están solo en el dispositivo; desinstalar la app los borra. Por eso existen la copia en Google Drive y el aviso en Inicio.
 - La copia en Google Drive no es automática: Google no permite iniciar sesión dentro de un WebView, y una conexión directa con la API de Drive exigiría migrar el proyecto Android a Gradle.

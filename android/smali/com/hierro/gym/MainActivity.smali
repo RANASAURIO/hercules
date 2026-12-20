@@ -203,6 +203,60 @@
     return-void
 .end method
 
+# Resultado del permiso de notificaciones (código 44)
+.method public onRequestPermissionsResult(I[Ljava/lang/String;[I)V
+    .locals 2
+
+    const/16 v0, 0x2c
+
+    if-ne p1, v0, :cond_end
+
+    const/4 v1, 0x0
+
+    if-eqz p3, :cond_send
+
+    array-length v0, p3
+
+    if-eqz v0, :cond_send
+
+    aget v0, p3, v1
+
+    if-nez v0, :cond_send
+
+    const/4 v1, 0x1
+
+    :cond_send
+    invoke-virtual {p0, v1}, Lcom/hierro/gym/MainActivity;->notifyPerm(Z)V
+
+    :cond_end
+    return-void
+.end method
+
+.method public notifyPerm(Z)V
+    .locals 3
+
+    iget-object v0, p0, Lcom/hierro/gym/MainActivity;->web:Landroid/webkit/WebView;
+
+    if-eqz v0, :cond_end
+
+    if-eqz p1, :cond_no
+
+    const-string v1, "window.hierroNotif && window.hierroNotif(true)"
+
+    goto :goto_run
+
+    :cond_no
+    const-string v1, "window.hierroNotif && window.hierroNotif(false)"
+
+    :goto_run
+    const/4 v2, 0x0
+
+    invoke-virtual {v0, v1, v2}, Landroid/webkit/WebView;->evaluateJavascript(Ljava/lang/String;Landroid/webkit/ValueCallback;)V
+
+    :cond_end
+    return-void
+.end method
+
 .method public notifySaved(Z)V
     .locals 3
 

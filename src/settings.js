@@ -18,8 +18,9 @@ VIEWS.settings = () => {
       ${tog('sound', 'Sonido al terminar el descanso')}
       ${tog('vib', 'Vibración', 'Al marcar series y al terminar el descanso, si tu teléfono lo permite')}
       ${tog('wake', 'Pantalla encendida durante el entreno', 'Evita que el teléfono se bloquee entre series')}
-      <button class="row" data-a="plates"><span class="grow"><span class="t">Calculadora de discos</span></span>${IC('right').replace('<svg', '<svg class="chev"')}</button>
+      <button class="row" data-a="plates"><span class="grow"><span class="t">Calculadora de discos</span><span class="s" style="display:block;white-space:normal">Discos: ${availPlates().map(w => fmtN(w, 2)).join(', ')} ${wUnit()}</span></span>${IC('right').replace('<svg', '<svg class="chev"')}</button>
     </div>
+    ${IN_APK ? reminderSection() : ''}
     <div class="section"><h2>Apariencia</h2></div>
     <div class="group"><div class="row"><span class="grow"><span class="t">Tema</span></span>${seg('theme', [['auto', 'Auto'], ['light', 'Claro'], ['dark', 'Oscuro']])}</div></div>
     <div class="section"><h2>Tus datos</h2></div>
@@ -31,7 +32,7 @@ VIEWS.settings = () => {
       <button class="row" data-a="export-csv">${IC('download')}<span class="grow"><span class="t">Exportar series a CSV</span><span class="s" style="display:block">Para abrir en Excel o Google Sheets</span></span></button>
     </div>
     <div class="group mt"><button class="row" data-a="wipe" style="color:var(--red)">${IC('trash')}<span class="grow"><span class="t">Borrar todos mis datos</span></span></button></div>
-    <p class="muted" style="font-size:13px;text-align:center;margin-top:24px">Hércules ${esc(HIERRO_VERSION)}. Software libre (GPL-3.0), sin anuncios y sin rastreo: tus datos son tuyos.</p>`;
+    <p class="muted" style="font-size:13px;text-align:center;margin-top:24px">Hércules ${esc(HIERRO_VERSION)}. Software libre (GPL-3.0), sin anuncios y sin rastreo: tus datos son tuyos.<br>Inspirada en <a href="https://github.com/DuarteSantos8/openGym" target="_blank" rel="noopener noreferrer" style="color:var(--blue)">openGym</a>.</p>`;
 };
 A.set = el => {
   const k = el.dataset.k; let v = el.dataset.v;
@@ -43,7 +44,11 @@ A.set = el => {
   }
   putSettings(patch);
 };
-A.tog = el => putSettings({ [el.dataset.k]: !S.settings[el.dataset.k] });
+A.tog = el => {
+  const k = el.dataset.k, on = !S.settings[k];
+  putSettings({ [k]: on });
+  if (k === 'rem' && on) try { window.HierroAndroid.askNotify(); } catch (e) {}
+};
 I['set-bar'] = el => { const v = parseNum(el.value); if (v >= 0) { Object.assign(S.settings, { bar: v, u: now() }); saveLocal(); } };
 
 function applyTheme() {
@@ -54,6 +59,38 @@ function applyTheme() {
   if (IN_APK && !SPLASH_ON) try { window.HierroAndroid.bars(dark); } catch (e) {}
 }
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); render(); }); } catch (e) {}
+
+// ---------- recordatorios de entreno (solo APK) ----------
+// La app nativa programa un aviso diario (Rem.smali); aquí se le pasa qué toca cada día.
+function reminderSection() {
+  const st = S.settings;
+  const noDays = !routines().some(r => (r.days || []).length);
+  const tog = `<button class="row" data-a="tog" data-k="rem" role="switch" aria-checked="${!!st.rem}"><span class="grow"><span class="t">Recordatorios de entreno</span><span class="s" style="display:block;white-space:normal">${noDays ? 'Asigna días a tus rutinas para recibir avisos.' : 'Los días con rutina, aunque la app esté cerrada'}</span></span>
+    <span style="width:46px;height:28px;border-radius:14px;flex:none;position:relative;background:${st.rem ? 'var(--green)' : 'var(--line)'}"><span style="position:absolute;top:3px;left:${st.rem ? 21 : 3}px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)"></span></span></button>`;
+  const time = st.rem ? `<div class="row"><span class="grow"><span class="t">Hora del aviso</span></span><input type="time" class="input" data-i="rem-time" value="${pad(st.remH)}:${pad(st.remM)}" aria-label="Hora del aviso" style="width:auto;min-height:42px"></div>` : '';
+  return `<div class="section"><h2>Recordatorios</h2></div><div class="group">${tog}${time}</div>`;
+}
+I['rem-time'] = el => {
+  const [h, m] = String(el.value).split(':').map(Number);
+  if (!(Number.isInteger(h) && h >= 0 && h <= 23 && Number.isInteger(m) && m >= 0 && m <= 59)) return;
+  Object.assign(S.settings, { remH: h, remM: m, u: now() }); saveLocal(); syncReminders();
+};
+window.hierroNotif = ok => toast(ok ? 'Te avisaremos los días de entreno' : 'Activa las notificaciones de Hércules en los ajustes de Android');
+let remTimer = null;
+function syncReminders() {
+  if (!IN_APK || !window.HierroAndroid || typeof window.HierroAndroid.remind !== 'function') return;
+  clearTimeout(remTimer);
+  remTimer = setTimeout(() => {
+    const st = S.settings, rts = routines();
+    // Un título por día de la semana (0 = domingo); vacío si ese día no hay rutina
+    const titles = [0, 1, 2, 3, 4, 5, 6].map(d => {
+      const names = rts.filter(r => (r.days || []).includes(d)).map(r => String(r.name || 'Rutina').replace(/\s+/g, ' ').trim());
+      return names.length ? `Hoy toca: ${names.join(' y ')}`.slice(0, 120) : '';
+    }).join('\n');
+    const ws = workouts(), last = ws[ws.length - 1];
+    try { window.HierroAndroid.remind(!!st.rem, st.remH | 0, st.remM | 0, titles, last ? dkey(new Date(last.start)) : ''); } catch (e) {}
+  }, 300);
+}
 
 // ---------- exportar ----------
 function exportData() {
@@ -157,7 +194,7 @@ A['export-csv'] = () => {
     for (const it of w.items || []) {
       const ex = exById(it.ex); let n = 0;
       for (const s of it.sets || []) {
-        const kind = s.warm ? 'Calentamiento' : 'Efectiva';
+        const kind = KIND_NAME[setKind(s)];
         const num = s.warm ? '' : ++n;
         const wv = ex.t === 'w' || ex.t === 'bw' ? fmtN(roundDisp(toDisp(s.w || 0)), 2, false).replace(',', '.') : '';
         rows.push([dkey(d), `${pad(d.getHours())}:${pad(d.getMinutes())}`, w.name, ex.n, num, kind, wv,
@@ -220,13 +257,13 @@ function importData(j, replace) {
     }
   }
   if (j.settings && replace) { S.settings = { ...DEFAULT_SETTINGS, ...j.settings, bk: S.settings.bk, u: t + 1 }; applyTheme(); }
-  VER++; saveLocal(true); render();
+  VER++; saveLocal(true); syncReminders(); render();
   toast(`Importaste ${plural(n, 'elemento', 'elementos')}`);
 }
 A.wipe = async () => {
   if (!await confirmSheet({ title: '¿Borrar todos tus datos?', text: 'Se eliminan de este dispositivo los entrenos, rutinas, ejercicios propios y registros de peso. Haz una copia antes si quieres conservarlos.', ok: 'Borrar todo', danger: true })) return;
   const t = now();
   for (const k of KINDS) for (const r of Object.values(S[k])) if (!r.del) S[k][r.id] = { ...r, del: 1, u: t };
-  VER++; saveLocal(true); ui.stack = []; ui.tab = 'home'; render();
+  VER++; saveLocal(true); syncReminders(); ui.stack = []; ui.tab = 'home'; render();
   toast('Datos borrados');
 };

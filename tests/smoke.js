@@ -154,9 +154,146 @@ async function open(browser, { url, data = null, init = null } = {}) {
     await ctx.close();
   }
 
-  // 6) Puente con Android (simulado)
+  // 6) Tipos de serie: aproximación, top set y back-off
   {
-    const init = () => { window.__calls = []; window.HierroAndroid = { save: (n, m) => window.__calls.push('save:' + n + ':' + m), bars: d => window.__calls.push('bars:' + d), keepOn: o => window.__calls.push('keep:' + o) }; };
+    const { ctx, page } = await open(browser, { url: WEB, data: seed() });
+    // Rutina con series detalladas desde el editor
+    await page.click('.tab[data-tab="routines"]');
+    await page.evaluate(() => push({ v: 'routine', id: 'r1' })); await page.waitForTimeout(200);
+    await page.click('[data-a="rt-plan"][data-k="0"]'); await page.waitForTimeout(200);
+    const rowsOf = () => page.evaluate(() => S.rt.r1.items[0].plan.rows.map(x => `${x.k}:${x.n}x${x.r}@${x.w}/${x.rest}`).join(' '));
+    ok(await rowsOf() === 'warm:2x5@undefined/60 top:1x6-8@undefined/180 back:3x6-8@undefined/120', `al activar las series detalladas propone A, T y B (${await rowsOf()})`);
+    const f = (row, fld, v) => page.fill(`[data-i="rt-p"][data-row="${row}"][data-f="${fld}"][data-k="0"]`, v);
+    await f(0, 'w', '40'); await f(1, 'r', '3'); await f(1, 'w', '80'); await f(2, 'n', '2'); await f(2, 'r', '6'); await f(2, 'rest', '');
+    const ROWS = 'warm:2x5@40/60 top:1x3@80/180 back:2x6@undefined/undefined';
+    const plan = await page.evaluate(() => S.rt.r1.items[0].sets);
+    ok(await rowsOf() === ROWS && plan === 3, 'el editor guarda cada fila con sus series, reps, peso y descanso');
+    // Filas: añadir, cambiar el tipo, mover y quitar
+    await page.click('[data-a="rt-row-add"][data-k="0"]'); await page.waitForTimeout(100);
+    await page.click('[data-a="rt-row-kind"][data-k="0"][data-row="3"]'); await page.waitForTimeout(100);
+    const added = await rowsOf();
+    ok(added === ROWS + ' :2x6@undefined/undefined', `"Añadir fila" copia la última y la letra cambia el tipo (${added})`);
+    await page.click('[data-a="rt-row-mv"][data-k="0"][data-row="3"][data-dir="-1"]'); await page.waitForTimeout(100);
+    const moved = await rowsOf();
+    await page.click('[data-a="rt-row-rm"][data-k="0"][data-row="2"]'); await page.waitForTimeout(100);
+    ok(moved.split(' ')[2].startsWith(':') && await rowsOf() === 'warm:2x5@40/60 top:1x3@80/180 back:2x6@undefined/undefined', `las filas se pueden mover y quitar (${await rowsOf()})`);
+    ok(await rowsOf() === ROWS, 'cada fila guarda su propio peso y descanso');
+    // Cambiar entre series simples y detalladas no borra los datos de ninguno de los dos modos
+    await page.click('[data-a="rt-plan"][data-k="0"]'); await page.waitForTimeout(150);
+    const simple = await page.evaluate(() => { const it = S.rt.r1.items[0]; return `${it.sets}/${it.reps}/${!!it.plan}`; });
+    ok(simple === '4/6-8/false', `al volver a series simples recupera las series y reps de antes (${simple})`);
+    await page.fill('[data-i="rt-f"][data-f="sets"][data-k="0"]', '5');
+    await page.click('[data-a="rt-plan"][data-k="0"]'); await page.waitForTimeout(150);
+    const back = await rowsOf();
+    ok(back === ROWS, `al volver a series detalladas recupera peso, reps y descanso (${back})`);
+    await page.click('[data-a="rt-plan"][data-k="0"]'); await page.waitForTimeout(150);
+    const simple2 = await page.evaluate(() => { const it = S.rt.r1.items[0]; return `${it.sets}/${it.reps}`; });
+    await page.click('[data-a="rt-plan"][data-k="0"]'); await page.waitForTimeout(150);
+    ok(simple2 === '5/6-8', `los cambios en series simples también se conservan (${simple2})`);
+    const kept = await page.evaluate(() => { const c = cleanBackup(JSON.parse(JSON.stringify(exportData()))); const it = c.rt.find(x => x.id === 'r1').items[0]; return !!(it.plan && it.savedSimple && it.savedSimple.sets === 5); });
+    ok(kept, 'la copia de seguridad conserva los datos de ambos modos');
+    // Al empezar, las series salen clasificadas y en orden
+    await page.click('[data-a="start-rt"][data-id="r1"]'); await page.waitForTimeout(300);
+    const kinds = await page.evaluate(() => ACTIVE.items[0].sets.map(setKind).join(','));
+    ok(kinds === 'warm,warm,top,back,back', `el entreno arma A, A, T, B, B (${kinds})`);
+    const sug = await page.evaluate(() => { const it = ACTIVE.items[0]; return it.sets.map(s => `${s.pw}/${s.pr}/${restOfSet(it, s)}`).join(' '); });
+    ok(sug.startsWith('40/5/60 40/5/60 80/3/180 ') && sug.endsWith('/6/150'), `cada serie sugiere el peso, las reps y el descanso de su tipo (${sug})`);
+    const labels = await page.$$eval('#layer .ex:first-of-type .set-n', b => b.map(x => x.textContent).join(''));
+    ok(labels === 'AATBB', `las series se ven como A A T B B (${labels})`);
+    // Tocar el número cambia el tipo: normal → A → T → B → normal
+    const cyc = [];
+    const sel = '#layer [data-a="set-kind"][data-k="1"][data-s="0"]';
+    for (let i = 0; i < 4; i++) { await page.click(sel); cyc.push(await page.textContent(sel)); }
+    ok(cyc.join(',') === 'A,T,B,1', `tocar el número rota los tipos (${cyc.join(',')})`);
+    // Terminar guarda el tipo de cada serie
+    for (let s = 0; s < 5; s++) { await page.locator(`#layer [data-a="set-done"][data-k="0"][data-s="${s}"]`).click(); const sk = await page.$('[data-a="rest-skip"]'); if (sk && await sk.isVisible()) await sk.click(); }
+    await page.click('#layer [data-a="wo-finish"]'); await page.click('.scrim [data-r="1"]'); await page.waitForTimeout(300);
+    const saved = await page.evaluate(() => { const w = workouts()[workouts().length - 1]; return w.items[0].sets.map(s => s.warm ? 'A' : s.k === 'top' ? 'T' : s.k === 'back' ? 'B' : 'N').join(''); });
+    ok(saved === 'AATBB', `el entreno guardado conserva los tipos (${saved})`);
+    const r = await page.evaluate(() => {
+      const w = workouts()[workouts().length - 1];
+      const chips = setChips(exById('press-banca'), w.items[0].sets);
+      const back = cleanBackup(JSON.parse(JSON.stringify(exportData())));
+      const bw = back.wo.find(x => x.id === w.id), br = back.rt.find(x => x.id === 'r1');
+      const bad = cleanBackup({ app: 'hierro', wo: [{ id: 'z1', start: 1, items: [{ ex: 'press-banca', sets: [{ w: 1, r: 1, k: '<b>' }] }] }], rt: [{ id: 'z2', items: [{ ex: 'press-banca', plan: { t: { n: 99, r: 5 } } }, { ex: 'press-banca', plan: { rows: [{ k: '<b>', n: 3, r: 8, w: -1 }] } }] }] });
+      return {
+        chips: /k-top/.test(chips) && /k-back/.test(chips) && /k-warm/.test(chips),
+        copia: bw.items[0].sets.map(s => s.k || (s.warm ? 'w' : '')).join(',') === 'w,w,top,back,back' && br.items[0].plan.rows[1].r === '3',
+        malo: bad.wo[0].items[0].sets[0].k === undefined && JSON.stringify(bad.rt[0].items[0].plan) === '{"rows":[{"k":"top","n":0,"r":"5"}]}' && JSON.stringify(bad.rt[0].items[1].plan) === '{"rows":[{"k":"","n":3,"r":"8"}]}',
+        prev: (() => { const it = makeItem('press-banca', { plan: S.rt.r1.items[0].plan }); return it.sets[2].prev && it.sets[2].prev.r === w.items[0].sets[2].r; })()
+      };
+    });
+    ok(r.chips, 'el historial muestra A, T y B con su color');
+    ok(r.copia, 'la copia de seguridad conserva los tipos y el plan');
+    ok(r.malo, 'la importación limpia tipos y planes inválidos');
+    ok(r.prev, '"Anterior" compara el top set con el top set de la vez pasada');
+    ok(!page.errs.length, `sin errores con los tipos de serie ${page.errs.join(' | ')}`);
+    await ctx.close();
+  }
+
+  // 6b) Plantilla "Entrenador Personal - Desarrollador" y planes del formato anterior
+  {
+    const data = seed();
+    data.rt.r2.items[0].plan = { a: { n: 1, r: '5', w: 50 }, t: { n: 1, r: '3', w: 100, rest: 200 }, b: { n: 2, r: '8' } };
+    const { ctx, page } = await open(browser, { url: WEB, data });
+    const mig = await page.evaluate(() => S.rt.r2.items[0].plan.rows.map(x => `${x.k}:${x.n}x${x.r}@${x.w}/${x.rest}`).join(' '));
+    ok(mig === 'warm:1x5@50/undefined top:1x3@100/200 back:2x8@undefined/undefined', `los planes del formato anterior se convierten a filas (${mig})`);
+    await page.click('.tab[data-tab="routines"]');
+    await page.click('[data-a="tpl"][data-id="ep-dev"]'); await page.waitForTimeout(200);
+    await page.click('[data-tpl-ok]'); await page.waitForTimeout(300);
+    const t = await page.evaluate(() => {
+      const rts = routines().filter(r => /^Día/.test(r.name));
+      const d1 = rts.find(r => r.name === 'Día 1: Empujes'), d2 = rts.find(r => r.name === 'Día 2: Tracciones');
+      return {
+        names: rts.map(r => `${r.name}[${r.days.join('')}]`).join(' | '), n: rts.reduce((a, r) => a + r.items.length, 0),
+        pb: d1.items[0].plan.rows.map(x => `${x.k || 'E'}${x.n}×${x.r}@${x.w}/${x.rest}`).join(' '), sets: d1.items[0].sets, reps: d1.items[0].reps,
+        remo: d2.items[0].ex, crunch: d2.items[6].plan.rows.map(x => `${x.k || 'E'}${x.n}×${x.r}@${x.w}`).join(' '), d1: d1.id
+      };
+    });
+    ok(t.names === 'Día 1: Empujes[1] | Día 2: Tracciones[2] | Días 3 y 6: Pierna[36] | Día 5A: Empujes[5] | Día 5B: Tracciones[5]' && t.n === 32, `la plantilla añade 5 rutinas con 32 ejercicios (${t.names}, ${t.n})`);
+    ok(t.pb === 'warm1×10@40/60 warm1×5@60/60 top1×5-8@74/180 back1×8-10@64/120' && t.sets === 2 && t.reps === '5-8', `press banca: 40×10, 60×5, top 74×5-8 y back-off 64×8-10 (${t.pb})`);
+    ok(t.remo === 'remo-espalda-alta' && t.crunch === 'warm1×12@20 warm1×8@30 E4×10-20@50', `usa el remo para espalda alta y las series efectivas (${t.crunch})`);
+    await page.evaluate(id => startWorkout(id), t.d1); await page.waitForTimeout(300);
+    const w = await page.evaluate(() => { const it = ACTIVE.items[0]; return it.sets.map(s => `${KIND_TAG[setKind(s)] || 'N'}${s.pw}×${s.pr}/${restOfSet(it, s)}`).join(' '); });
+    ok(w === 'A40×10/60 A60×5/60 T74×5/180 B64×8/120', `el entreno sale con cada serie de la plantilla (${w})`);
+    ok(!page.errs.length, `sin errores con la plantilla ${page.errs.join(' | ')}`);
+    await ctx.close();
+  }
+
+  // 7) Calculadora de discos: solo los discos disponibles
+  {
+    const { ctx, page } = await open(browser, { url: WEB, data: seed() });
+    const side = t => page.evaluate(t => plateCalc(t).plates.map(p => p.w).join('+'), t);
+    const d100 = await side(100), d75 = await side(75);
+    ok(d100 === '20+20' && d75 === '20+5+2.5', `por defecto usa solo 20, 10, 5 y 2,5 kg (100 → ${d100}, 75 → ${d75})`);
+    await page.click('.top [data-a="settings"]'); await page.click('[data-a="plates"]'); await page.waitForTimeout(200);
+    await page.fill('.pc-in', '100');
+    await page.click('.pc-av [data-pw="25"]'); await page.waitForTimeout(100);
+    const txt = await page.textContent('.pc-out .plates-txt');
+    ok(/Por lado: 25 \+ 10 \+ 5$/.test(txt.trim()), `activar el disco de 25 cambia el cálculo (${txt.trim()})`);
+    await page.click('.pc-av [data-pw="25"]');
+    await page.click('.pc-av [data-pw="1.25"]'); await page.fill('.pc-in', '97.5');
+    const labels = await page.$$eval('.pc-out .plate', ps => ps.map(p => p.textContent).join(' '));
+    const txt2 = (await page.textContent('.pc-out .plates-txt')).trim();
+    ok(labels === '20 10 5 2,5 1,25' && txt2 === 'Por lado: 20 + 10 + 5 + 2,5 + 1,25', `todos los discos muestran su peso (${labels} | ${txt2})`);
+    await page.click('.pc-av [data-pw="1.25"]');
+    const saved = await page.evaluate(() => S.settings.platesKg.join(','));
+    ok(saved === '20,10,5,2.5', `los discos elegidos quedan guardados (${saved})`);
+    const clean = await page.evaluate(() => cleanSettings({ platesKg: [20, 7, '<b>', 5] }).platesKg.join(','));
+    ok(clean === '20,5', 'la importación solo acepta discos que existen');
+    ok(!page.errs.length, `sin errores en la calculadora ${page.errs.join(' | ')}`);
+    await ctx.close();
+  }
+
+  // 8) Puente con Android (simulado)
+  {
+    const init = () => {
+      window.__calls = []; window.__rem = null;
+      window.HierroAndroid = {
+        save: (n, m) => window.__calls.push('save:' + n + ':' + m), bars: d => window.__calls.push('bars:' + d), keepOn: o => window.__calls.push('keep:' + o),
+        remind: (on, h, m, titles, done) => { window.__rem = { on, h, m, titles: titles.split('\n'), done }; }, askNotify: () => window.__calls.push('ask')
+      };
+    };
     const { ctx, page } = await open(browser, { url: APK, data: seed(), init });
     ok(await page.evaluate(() => window.hierroBack()) === false, 'atrás en Inicio sale de la app');
     await page.click('.tab[data-tab="progress"]');
@@ -170,6 +307,17 @@ async function open(browser, { url, data = null, init = null } = {}) {
     ok(calls.filter(c => c.startsWith('save:hercules-copia') && c.endsWith(':application/json')).length === 2, 'la copia en Drive abre el guardado de Android');
     const bk = await page.evaluate(() => { window.hierroSaved(true); return S.settings.bk; });
     ok(bk > Date.now() - 60000, 'guardar la copia anota la fecha de la última copia');
+    // Recordatorios de entreno
+    let rem = await page.evaluate(() => window.__rem);
+    ok(rem && rem.on === false && rem.titles.length === 7, 'al abrir, la app pasa los recordatorios a Android (apagados)');
+    await page.click('[data-a="tog"][data-k="rem"]'); await page.waitForTimeout(500);
+    rem = await page.evaluate(() => window.__rem);
+    calls = await page.evaluate(() => window.__calls);
+    ok(calls.includes('ask') && rem.on === true && rem.h === 17 && rem.m === 0, 'activar los recordatorios pide permiso y programa las 5:00 p. m.');
+    ok(rem.titles[1] === 'Hoy toca: Empuje' && rem.titles[0] === '' && /^\d{4}-\d{2}-\d{2}$/.test(rem.done), 'el aviso dice qué rutina toca cada día');
+    await page.fill('[data-i="rem-time"]', '06:30'); await page.waitForTimeout(500);
+    rem = await page.evaluate(() => window.__rem);
+    ok(rem.h === 6 && rem.m === 30, 'cambiar la hora reprograma el aviso');
     ok(!page.errs.length, `sin errores en modo APK ${page.errs.join(' | ')}`);
     ok(!(await page.evaluate(() => window.__csp)).length, 'la política de seguridad no bloquea nada en el APK');
     await ctx.close();

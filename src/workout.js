@@ -16,6 +16,8 @@ function saveActive(immediate) {
 }
 const persistW = () => { if (!EDIT) saveActive(); };
 const restOf = it => it.rest === -1 ? 0 : (it.rest || S.settings.rest);
+// Descanso después de una serie: el suyo (series detalladas de la rutina) o el del ejercicio
+const restOfSet = (it, s) => s && s.rest != null ? s.rest : restOf(it);
 
 function parseTime(s) {
   s = String(s || '').trim();
@@ -24,17 +26,36 @@ function parseTime(s) {
   return parseNum(s);
 }
 
+// opts: sets y reps (rutina simple), plan (rutina con series detalladas) o kinds (tipos de serie a repetir)
 function makeItem(exId, opts = {}) {
   const last = lastSession(exId);
-  const prevWork = last ? last.sets.filter(s => !s.warm) : [];
-  const n = opts.sets || prevWork.length || (exById(exId).t === 'c' ? 1 : 3);
-  const repsT = parseInt(String(opts.reps || '').split(/[-–]/)[0], 10);
-  const sets = [];
-  for (let i = 0; i < n; i++) {
-    const p = prevWork[i] || null, ph = p || prevWork[prevWork.length - 1] || null;
-    sets.push({ w: '', r: '', done: false, warm: false, pw: ph ? ph.w : null, pr: ph ? ph.r : (isNaN(repsT) ? null : repsT), prev: p ? { w: p.w, r: p.r } : null });
+  const prevSets = last ? last.sets : [];
+  let kinds;
+  if (opts.plan) kinds = planKinds(opts.plan);
+  else if (opts.kinds) kinds = opts.kinds.map(kind => ({ kind, reps: opts.reps || '' }));
+  else if (!opts.sets && prevSets.some(s => setKind(s) === 'top' || setKind(s) === 'back')) kinds = prevSets.map(s => ({ kind: setKind(s), reps: '' }));
+  else {
+    const n = opts.sets || prevSets.filter(s => !s.warm).length || (exById(exId).t === 'c' ? 1 : 3);
+    kinds = Array.from({ length: n }, () => ({ kind: '', reps: opts.reps || '' }));
   }
-  return { ex: exId, rest: opts.rest || null, reps: opts.reps || '', note: '', sets };
+  const count = {}; let work = 0;
+  const sets = kinds.map(({ kind, reps, w, rest }) => {
+    const { p, ph } = prevFor(prevSets, kind, count[kind] = (count[kind] ?? -1) + 1, kind === 'warm' ? 0 : work++);
+    const repsT = parseInt(String(reps).split(/[-–]/)[0], 10);
+    // El peso y las reps de la rutina mandan; si no hay, se sugiere lo de la vez anterior
+    const s = {
+      w: '', r: '', done: false, warm: kind === 'warm', k: kind === 'top' || kind === 'back' ? kind : null,
+      pw: w != null ? w : (ph ? ph.w : null), pr: !isNaN(repsT) && opts.plan ? repsT : (ph ? ph.r : (isNaN(repsT) ? null : repsT)), prev: p ? { w: p.w, r: p.r } : null
+    };
+    if (rest != null) s.rest = rest;
+    return s;
+  });
+  return { ex: exId, rest: opts.rest || null, reps: opts.reps || '', plan: opts.plan || null, note: '', sets };
+}
+// "Objetivo 3 × 8-12" o, con series detalladas, "2 A × 5, 1 T × 3-5, 3 B × 8"
+function targetText(it) {
+  if (it.plan) return (normPlan(it.plan) || { rows: [] }).rows.filter(x => x.n).map(x => `${x.n}${KIND_TAG[x.k] ? ' ' + KIND_TAG[x.k] : ''}${x.r ? ` × ${esc(x.r)}` : ''}${x.w != null ? ` con ${fmtW(x.w)} ${wUnit()}` : ''}`).join(', ');
+  return it.reps ? `${it.sets.filter(s => !s.warm).length} × ${esc(it.reps)}` : '';
 }
 
 function defaultName() {
@@ -46,8 +67,8 @@ function startWorkout(rtId, fromWo) {
   if (ACTIVE) { toast('Ya tienes un entreno en curso'); openWorkout(); return; }
   const r = rtId ? S.rt[rtId] : null;
   let items = [];
-  if (r) items = (r.items || []).map(it => makeItem(it.ex, { sets: it.sets, reps: it.reps, rest: it.rest }));
-  else if (fromWo) items = (fromWo.items || []).map(it => makeItem(it.ex, { sets: it.sets.filter(s => !s.warm).length }));
+  if (r) items = (r.items || []).map(it => makeItem(it.ex, { sets: it.sets, reps: it.reps, rest: it.rest, plan: it.plan || null }));
+  else if (fromWo) items = (fromWo.items || []).map(it => makeItem(it.ex, { kinds: (it.sets || []).map(setKind) }));
   ACTIVE = { id: uid(), name: r ? r.name : fromWo ? fromWo.name : defaultName(), rid: r ? r.id : null, start: now(), items, note: '', rest: null };
   saveActive(true);
   openWorkout();
@@ -98,15 +119,17 @@ function renderWorkout() {
     const cols = { w: [wUnit(), 'Reps'], bw: ['+' + wUnit(), 'Reps'], t: [null, 'Seg'], c: ['Km', 'Min'] }[ex.t] || [wUnit(), 'Reps'];
     let n = 0;
     const rows = it.sets.map((s, si) => {
-      const lbl = s.warm ? 'C' : ++n;
+      const kind = setKind(s), lbl = KIND_TAG[kind] || ++n;
       return `<tr class="set ${s.done ? 'done' : ''}">
-        <td><button class="set-n ${s.warm ? 'warm' : ''}" data-a="set-warm" data-k="${ii}" data-s="${si}" aria-label="Serie ${lbl}. Toca para marcar como calentamiento">${lbl}</button></td>
+        <td><button class="set-n ${kind ? 'k-' + kind : ''}" data-a="set-kind" data-k="${ii}" data-s="${si}" aria-label="Serie ${lbl}${kind ? ', ' + KIND_NAME[kind].toLowerCase() : ''}. Toca para cambiar el tipo: aproximación, top set o back-off">${lbl}</button></td>
         <td><button class="prev" data-a="set-prev" data-k="${ii}" data-s="${si}" aria-label="Copiar la vez anterior">${prevLabel(ex, s.prev)}</button></td>
         ${cols[0] ? `<td><input inputmode="decimal" enterkeyhint="next" autocomplete="off" data-i="set-w" data-k="${ii}" data-s="${si}" value="${esc(s.wt != null ? s.wt : wInput(ex, s.w))}" placeholder="${esc(s.pw != null ? wInput(ex, s.pw) : (ex.t === 'bw' ? '0' : ''))}" aria-label="${cols[0]} serie ${lbl}"></td>` : ''}
         <td><input inputmode="${ex.t === 't' ? 'text' : 'numeric'}" enterkeyhint="done" autocomplete="off" data-i="set-r" data-k="${ii}" data-s="${si}" value="${esc(s.rt != null ? s.rt : rInput(ex, s.r))}" placeholder="${esc(s.pr != null ? rInput(ex, s.pr) : '')}" aria-label="${cols[1]} serie ${lbl}"></td>
         <td><button class="ck" data-a="set-done" data-k="${ii}" data-s="${si}" aria-label="${s.done ? 'Desmarcar' : 'Marcar'} serie ${lbl}" aria-pressed="${s.done}">${IC('check')}</button></td></tr>`;
     }).join('');
-    const sub = [it.reps ? `Objetivo ${it.sets.filter(s => !s.warm).length} × ${esc(it.reps)}` : '', !edit ? (restOf(it) ? `descanso ${clock(restOf(it))}` : 'sin descanso') : ''].filter(Boolean).join(', ');
+    const tgt = targetText(it);
+    const perSet = it.sets.some(s => s.rest != null);
+    const sub = [tgt ? `Objetivo ${tgt}` : '', !edit ? (perSet ? 'descanso según el tipo de serie' : restOf(it) ? `descanso ${clock(restOf(it))}` : 'sin descanso') : ''].filter(Boolean).join(', ');
     return `<section class="ex" aria-label="${esc(ex.n)}">
       <div class="ex-h"><div class="grow"><button class="t" data-a="wo-ex-menu" data-k="${ii}">${esc(ex.n)}</button>${sub ? `<div class="s">${sub[0].toUpperCase() + sub.slice(1)}</div>` : ''}</div>
       <button class="icon-btn" data-a="wo-ex-menu" data-k="${ii}" aria-label="Opciones de ${esc(ex.n)}">${IC('more')}</button></div>
@@ -124,7 +147,8 @@ function renderWorkout() {
   const kSel = keep && keep.dataset.i ? `[data-i="${keep.dataset.i}"][data-k="${keep.dataset.k || ''}"][data-s="${keep.dataset.s || ''}"]` : null;
   layer.innerHTML = `<div class="layer-inner"><div class="wo-top">${top}</div>
     <div class="wo-head"><input class="wo-name" data-i="wo-name" value="${esc(w.name)}" aria-label="Nombre del entreno" autocomplete="off">
-    <div class="muted" style="font-size:14px">${edit ? 'Las series sin ✓ no se guardan.' : `Empezaste ${relDay(w.start)} a las ${fmtTime(w.start)}`}</div></div>
+    <div class="muted" style="font-size:14px">${edit ? 'Las series sin ✓ no se guardan.' : `Empezaste ${relDay(w.start)} a las ${fmtTime(w.start)}`}</div>
+    <div class="muted" style="font-size:13px;margin-top:2px">Toca el número de una serie para marcarla como A (aproximación), T (top set) o B (back-off).</div></div>
     ${cards || '<div class="card empty" style="margin:12px"><h3>Entreno vacío</h3><p>Añade el primer ejercicio para empezar a registrar series.</p></div>'}
     <div class="wo-foot">
       <button class="btn primary block" data-a="wo-add-ex">${IC('plus')}Añadir ejercicio</button>
@@ -179,7 +203,13 @@ A['set-done'] = el => {
   if (!EDIT) startRest(ii, si);
   renderWorkout(); renderLive();
 };
-A['set-warm'] = el => { const { s } = setAt(el); if (!s) return; s.warm = !s.warm; persistW(); renderWorkout(); };
+// Normal → A (aproximación) → T (top set) → B (back-off) → normal
+A['set-kind'] = el => {
+  const { s } = setAt(el); if (!s) return;
+  const next = KIND_NEXT[setKind(s)];
+  s.warm = next === 'warm'; s.k = next === 'top' || next === 'back' ? next : null;
+  persistW(); renderWorkout();
+};
 A['set-prev'] = el => {
   const { s } = setAt(el); if (!s || !s.prev || s.done) return;
   s.w = s.prev.w; s.r = s.prev.r; s.wt = null; s.rt = null; persistW(); renderWorkout();
@@ -188,11 +218,12 @@ A['set-add'] = el => {
   const it = cur().items[+el.dataset.k];
   const last = it.sets[it.sets.length - 1];
   const ls = lastSession(it.ex, EDIT ? EDIT.start : Infinity);
-  const work = ls ? ls.sets.filter(x => !x.warm) : [];
-  const idx = it.sets.filter(x => !x.warm).length;
-  const p = work[idx] || null;
+  // la serie nueva sigue el tipo de la última (después de un top set vienen los back-off)
+  const kind = last ? (setKind(last) === 'top' ? 'back' : setKind(last)) : '';
+  const { p } = prevFor(ls ? ls.sets : [], kind, it.sets.filter(x => setKind(x) === kind).length, it.sets.filter(x => !x.warm).length);
   it.sets.push({
-    w: '', r: '', done: false, warm: false, prev: p ? { w: p.w, r: p.r } : null,
+    w: '', r: '', done: false, warm: kind === 'warm', k: kind === 'top' || kind === 'back' ? kind : null, prev: p ? { w: p.w, r: p.r } : null,
+    ...(last && last.rest != null ? { rest: last.rest } : {}),
     pw: last ? (last.w !== '' ? last.w : last.pw) : (p ? p.w : null),
     pr: last ? (last.r !== '' ? last.r : last.pr) : (p ? p.r : null)
   });
@@ -228,12 +259,12 @@ A['wo-ex-menu'] = el => {
     { icon: 'progress', label: 'Ver progreso e historial', fn: () => { minimizeWorkout(); push({ v: 'ex', id: it.ex }); } },
     { icon: 'note', label: it.note || it.showNote ? 'Editar nota' : 'Añadir nota', fn: () => { it.showNote = true; renderWorkout(); setTimeout(() => { const i = $(`#layer [data-i="ex-note"][data-k="${k}"]`); i && i.focus(); }, 30); } }
   ];
-  if (!EDIT) items.push({ icon: 'timer', label: restOf(it) ? `Descanso: ${clock(restOf(it))}` : 'Descanso: sin temporizador', fn: () => restPicker(it) });
+  if (!EDIT) items.push({ icon: 'timer', label: it.sets.some(s => s.rest != null) ? 'Descanso: según el tipo de serie' : restOf(it) ? `Descanso: ${clock(restOf(it))}` : 'Descanso: sin temporizador', fn: () => restPicker(it) });
   if (ex.bar && ex.t === 'w') items.push({ icon: 'plate', label: 'Calcular discos', fn: () => plateSheet(it.sets.find(s => !s.done) || it.sets[it.sets.length - 1]) });
   if (k > 0) items.push({ icon: 'up', label: 'Subir', fn: () => { [w.items[k - 1], w.items[k]] = [w.items[k], w.items[k - 1]]; persistW(); renderWorkout(); } });
   if (k < w.items.length - 1) items.push({ icon: 'down', label: 'Bajar', fn: () => { [w.items[k + 1], w.items[k]] = [w.items[k], w.items[k + 1]]; persistW(); renderWorkout(); } });
   items.push({ icon: 'swap', label: 'Cambiar por otro ejercicio', fn: () => pickExercises({ title: 'Cambiar ejercicio', multi: false, onPick: ([id]) => {
-    const n = makeItem(id, { sets: it.sets.length || 3, reps: it.reps, rest: it.rest });
+    const n = it.sets.length ? makeItem(id, { kinds: it.sets.map(setKind), reps: it.reps, rest: it.rest }) : makeItem(id, { sets: 3, reps: it.reps, rest: it.rest });
     n.note = it.note;
     w.items[k] = n; persistW(); renderWorkout();
   } }) });
@@ -252,7 +283,8 @@ function restPicker(it) {
       <p class="muted" style="font-size:14px">Solo para este ejercicio en este entreno. El descanso por defecto se cambia en Ajustes y el de cada rutina en su editor.</p>`,
     onMount: el => el.addEventListener('click', e => {
       const b = e.target.closest('[data-rs]'); if (!b) return;
-      it.rest = +b.dataset.rs || -1; persistW(); closeSheet(s); renderWorkout();
+      // elegir aquí el descanso lo aplica a todas las series del ejercicio
+      it.rest = +b.dataset.rs || -1; it.sets.forEach(x => { delete x.rest; }); persistW(); closeSheet(s); renderWorkout();
     })
   });
 }
@@ -260,7 +292,7 @@ function restPicker(it) {
 // ---------- descanso ----------
 function startRest(ii, si) {
   const it = ACTIVE.items[ii];
-  const sec = restOf(it);
+  const sec = restOfSet(it, it.sets[si]);
   if (!sec) { ACTIVE.rest = null; renderRest(); return; }
   ACTIVE.rest = { end: now() + sec * 1000, total: sec, ii, si, fired: false };
   saveActive();
@@ -290,7 +322,8 @@ function renderRest() {
     const ex = exById(nx.it.ex);
     const wv = nx.s.w !== '' ? nx.s.w : nx.s.pw, rv = nx.s.r !== '' ? nx.s.r : nx.s.pr;
     const workIdx = nx.it.sets.slice(0, nx.j + 1).filter(x => !x.warm).length;
-    const what = nx.s.warm ? 'calentamiento' : `serie ${workIdx}`;
+    const kind = setKind(nx.s);
+    const what = kind === 'warm' ? 'aproximación' : kind === 'top' ? 'top set' : kind === 'back' ? 'back-off' : `serie ${workIdx}`;
     let val = '';
     if (ex.t === 'w' && wv != null && wv !== '') val = `${fmtW(wv)} ${wUnit()}${rv ? ` × ${rv}` : ''}`;
     else if (ex.t === 'bw' && rv) val = `${rv} reps`;
@@ -314,8 +347,12 @@ A['rest-adj'] = el => {
 A['rest-skip'] = () => { if (ACTIVE) { ACTIVE.rest = null; saveActive(); } renderRest(); };
 
 // ---------- discos ----------
+// Discos que hay en el gym (Ajustes → Calculadora de discos); por defecto 20, 10, 5 y 2,5 kg
+const plateKey = () => unit() === 'lb' ? 'platesLb' : 'platesKg';
+const availPlates = () => { const a = S.settings[plateKey()]; return Array.isArray(a) && a.length ? a : DEFAULT_SETTINGS[plateKey()]; };
 function plateCalc(total) {
-  const plates = unit() === 'lb' ? PLATES_LB : PLATES_KG;
+  const avail = availPlates();
+  const plates = (unit() === 'lb' ? PLATES_LB : PLATES_KG).filter(p => avail.includes(p.w));
   const bar = Number(S.settings.bar) || 0;
   let side = (total - bar) / 2;
   if (side < -0.001) return { under: true, bar };
@@ -330,8 +367,13 @@ function platesHtml(total, big) {
   const H = big ? 120 : 60;
   const width = p => { const r = unit() === 'lb' ? [45, 35, 25, 10, 5] : [20, 15, 10, 5, 2.5]; return p.w >= r[0] ? 18 : p.w >= r[1] ? 16 : p.w >= r[2] ? 14 : p.w >= r[3] ? 11 : p.w >= r[4] ? 9 : 7; };
   const mult = big ? 1.6 : 1;
-  const pl = c.plates.map(p => `<span class="plate ${p.c === '#F4F4F2' || p.c === '#F2B200' || p.c === '#B9C0C8' ? 'light' : ''}" style="height:${Math.round(p.h * H)}px;width:${Math.round(width(p) * mult)}px;background:${p.c};${p.c === '#F4F4F2' ? 'box-shadow:inset 0 0 0 1px #C9CED4;' : ''}font-size:${big ? 14 : 11}px">${width(p) >= 14 ? fmtN(p.w) : ''}</span>`).join('');
-  const txt = c.plates.map(p => fmtN(p.w)).join(' + ');
+  // Todos los discos llevan su peso: los delgados se ensanchan lo justo para que quepa el número
+  const pl = c.plates.map(p => {
+    const fs = (big ? 14 : 11) - (p.w < 2 ? 2 : 0);
+    const wpx = Math.max(Math.round(width(p) * mult), fs + 4);
+    return `<span class="plate ${p.c === '#F4F4F2' || p.c === '#F2B200' || p.c === '#B9C0C8' ? 'light' : ''}" style="height:${Math.round(p.h * H)}px;width:${wpx}px;background:${p.c};${p.c === '#F4F4F2' ? 'box-shadow:inset 0 0 0 1px #C9CED4;' : ''}font-size:${fs}px">${fmtN(p.w, 2)}</span>`;
+  }).join('');
+  const txt = c.plates.map(p => fmtN(p.w, 2)).join(' + ');
   return `<div class="plates" style="height:${H + 4}px" aria-hidden="true"><span class="shaft"></span><span class="collar" style="height:${big ? 36 : 22}px"></span>${pl}<span class="sleeve"></span></div>
     <div class="plates-txt">Por lado: ${txt}${c.rest > 0.01 ? `. Faltan ${fmtN(c.rest, 2)} ${wUnit()} para el peso exacto.` : ''}</div>`;
 }
@@ -342,9 +384,23 @@ function plateSheet(set) {
     body: `<div style="display:flex;gap:10px;align-items:flex-end"><label class="field" style="flex:1;margin:0"><span>Peso total (${wUnit()})</span><input class="input num pc-in" inputmode="decimal" style="font-size:26px;font-weight:600" value="${fmtN(st.v, 2, false)}"></label>
       <label class="field" style="width:120px;margin:0"><span>Barra (${wUnit()})</span><input class="input num pc-bar" inputmode="decimal" style="font-size:20px" value="${fmtN(S.settings.bar, 2, false)}"></label></div>
       <div class="pc-out mt" style="color:var(--ink)"></div>
-      <p class="muted" style="font-size:13px">Colores según el código de competencia: rojo 25, azul 20, amarillo 15, verde 10, blanco 5.</p>`,
+      <div class="field mt" style="margin-bottom:0"><span>Discos disponibles en tu gym (${wUnit()})</span><div class="chips pc-av" style="flex-wrap:wrap"></div></div>
+      <p class="muted" style="font-size:13px">Toca un disco para quitarlo o agregarlo. Colores según el código de competencia: rojo 25, azul 20, amarillo 15, verde 10, blanco 5.</p>`,
     onMount: el => {
-      const paint = () => { const v = parseNum(el.querySelector('.pc-in').value); el.querySelector('.pc-out').innerHTML = v > 0 ? platesHtml(v, true) : '<div class="plates-txt">Escribe un peso.</div>'; };
+      const paint = () => {
+        const v = parseNum(el.querySelector('.pc-in').value);
+        el.querySelector('.pc-out').innerHTML = v > 0 ? platesHtml(v, true) : '<div class="plates-txt">Escribe un peso.</div>';
+        const av = availPlates();
+        el.querySelector('.pc-av').innerHTML = (unit() === 'lb' ? PLATES_LB : PLATES_KG).map(p => `<button class="chip" data-pw="${p.w}" aria-pressed="${av.includes(p.w)}">${fmtN(p.w, 2)}</button>`).join('');
+      };
+      el.querySelector('.pc-av').addEventListener('click', e => {
+        const b = e.target.closest('[data-pw]'); if (!b) return;
+        const w = +b.dataset.pw, av = availPlates();
+        const next = av.includes(w) ? av.filter(x => x !== w) : [...av, w];
+        if (!next.length) { toast('Deja al menos un disco disponible'); return; }
+        putSettings({ [plateKey()]: (unit() === 'lb' ? PLATES_LB : PLATES_KG).map(p => p.w).filter(x => next.includes(x)) });
+        paint();
+      });
       el.querySelector('.pc-in').addEventListener('input', paint);
       el.querySelector('.pc-bar').addEventListener('input', e => { const v = parseNum(e.target.value); if (v >= 0) { S.settings.bar = v; putSettings({ bar: v }); } paint(); });
       paint();
@@ -360,6 +416,7 @@ function cleanItems(w) {
     const sets = it.sets.filter(s => s.done).map(s => {
       const o = { w: Number(s.w) || 0, r: Number(s.r) || 0 };
       if (s.warm) o.warm = 1;
+      else if (s.k === 'top' || s.k === 'back') o.k = s.k;
       if (ex.t === 't') delete o.w;
       return o;
     });
@@ -419,7 +476,7 @@ function editWorkout(id) {
   const w = S.wo[id]; if (!w) return;
   EDIT = {
     id: w.id, name: w.name, start: w.start, note: w.note || '',
-    items: (w.items || []).map(it => ({ ex: it.ex, note: it.note || '', rest: null, reps: '', sets: (it.sets || []).map(s => ({ w: s.w ?? '', r: s.r ?? '', done: true, warm: !!s.warm, pw: null, pr: null, prev: null })) }))
+    items: (w.items || []).map(it => ({ ex: it.ex, note: it.note || '', rest: null, reps: '', sets: (it.sets || []).map(s => ({ w: s.w ?? '', r: s.r ?? '', done: true, warm: !!s.warm, k: s.warm ? null : (s.k === 'top' || s.k === 'back' ? s.k : null), pw: null, pr: null, prev: null })) }))
   };
   openWorkout();
 }

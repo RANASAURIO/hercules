@@ -120,6 +120,10 @@ DX('remo-polea', { p: [{ k: 'line', p1: [30, 188], p2: [200, 188], w: 5 }, { k: 
   k: [{ hip: [80, 176], t: 150, an: [152, 182], kd: [0, -1], wr: [162, 150], ed: [-1, 0.2] }, { t: 184, wr: [110, 156] }] },
   ['Siéntate con los pies en la plataforma y las rodillas un poco dobladas.', 'Jala el agarre hacia el abdomen llevando los codos atrás y sacando el pecho.', 'Estira los brazos despacio inclinándote un poco al frente.'],
   'No te balancees: el torso solo acompaña un poco el movimiento.');
+DX('remo-espalda-alta', { p: [{ k: 'line', p1: [30, 188], p2: [200, 188], w: 5 }, { k: 'tower', x: 194, top: 60 }, { k: 'cable', from: [186, 130], at: 'wr' }, { k: 'line', p1: [160, 168], p2: [160, 196], w: 6, c: 'dm-pl' }],
+  k: [{ hip: [80, 176], t: 166, an: [152, 182], kd: [0, -1], wr: [158, 132], ed: [-1, 0], uaL: 1 }, { t: 182, wr: [102, 133], ed: [-1, 0], uaL: 0.45 }] },
+  ['Siéntate frente a la polea con el agarre a la altura del pecho y los brazos estirados.', 'Jala hacia la parte alta del pecho con los codos abiertos, a la altura de los hombros.', 'Junta los omóplatos un segundo y regresa despacio.'],
+  'Los codos van hacia los lados, no pegados al cuerpo: así trabajan la espalda alta y el hombro posterior.');
 DX('remo-maquina', { p: [SEATP(66, 106), { k: 'pad', p1: [114, 116], p2: [114, 148], w: 8 }, { k: 'lever', pivot: [152, 40], at: 'wr' }], k: [{ ...SEAT({ x: { hip: [88, 160] } }), an: [132, GY], wr: [150, 118], ed: [-1, 0] }, { wr: [102, 120] }] },
   ['Ajusta el asiento y apoya el pecho en el respaldo delantero.', 'Jala los agarres llevando los codos atrás y juntando los omóplatos.', 'Regresa despacio hasta estirar los brazos.'],
   'Mantén el pecho pegado al apoyo durante toda la serie.');

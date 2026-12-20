@@ -38,6 +38,10 @@ python -m http.server 8765 --directory pwa         # ábrela en http://localhost
 
 El APK, las pruebas y tu propia llave de firma están explicados en [CONTRIBUTING.md](CONTRIBUTING.md). Cómo está hecho el código, en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
+## Inspiración
+
+Hércules está inspirada en [openGym](https://github.com/DuarteSantos8/openGym), de DuarteSantos8, una app libre para planear rutinas, registrar entrenos y ver qué músculos trabajas. Gracias a su autor y a su comunidad por demostrar que una buena app de gym puede ser libre.
+
 ## Contribuir
 
 Hércules es un proyecto personal de [RANASAURIO](https://github.com/RANASAURIO), libre y sin fines de lucro, abierto a quien quiera usarlo o mejorarlo. Reporta errores, propón ideas o envía cambios: lee [CONTRIBUTING.md](CONTRIBUTING.md) y el [código de conducta](CODE_OF_CONDUCT.md). Para fallas de seguridad, sigue [SECURITY.md](SECURITY.md).

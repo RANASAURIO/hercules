@@ -59,6 +59,7 @@ function boot() {
   render();
   splash();
   setInterval(tick, 500);
+  syncReminders();
   if (ACTIVE && ACTIVE.rest && ACTIVE.rest.end < now()) { ACTIVE.rest = null; saveActive(); }
   if (STANDALONE && 'serviceWorker' in navigator && /^https:|^http:\/\/localhost/.test(location.href)) {
     navigator.serviceWorker.register('sw.js').catch(() => {});

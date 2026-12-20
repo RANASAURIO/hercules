@@ -174,6 +174,7 @@ const BUILTIN_EXERCISES = [
   ['remo-pendlay', 'Remo Pendlay', 'espalda', 'barra', 'w', 1],
   ['remo-pecho-apoyado', 'Remo con pecho apoyado', 'espalda', 'mancuernas', 'w'],
   ['jalon-unilateral', 'Jalón a un brazo en polea', 'espalda', 'polea', 'w'],
+  ['remo-espalda-alta', 'Remo para espalda alta en polea', 'espalda', 'polea', 'w'],
   // Hombros
   ['elev-lat-maq', 'Elevaciones laterales en máquina', 'hombros', 'maquina', 'w'],
   ['pajaros-maq', 'Pájaros en máquina', 'hombros', 'maquina', 'w'],
@@ -193,7 +194,12 @@ const BUILTIN_EXERCISES = [
 ].map(([id, n, m, e, t, bar]) => ({ id, n, m, e, t, bar: !!bar, builtin: true }));
 
 // ---------- Plantillas de rutinas ----------
-// [ejercicio, series, reps objetivo, descanso en segundos]
+// Ejercicios de plantilla:
+//  - series simples: [ejercicio, series, reps objetivo, descanso en segundos]
+//  - series detalladas: TP(ejercicio, [tipo, series, reps, kg], …). Tipo: A aproximación, T top set,
+//    B back-off, E efectiva. El descanso sale del tipo (A 1:00, T 3:00, B 2:00, E 1:30).
+const TP_KIND = { A: ['warm', 60], T: ['top', 180], B: ['back', 120], E: ['', 90] };
+const TP = (ex, ...rows) => ({ ex, plan: { rows: rows.map(([t, n, r, w]) => ({ k: TP_KIND[t][0], n, r: String(r), w, rest: TP_KIND[t][1] })) } });
 const TEMPLATES = [
   {
     id: 'ppl', name: 'Empuje / Tirón / Pierna', desc: '3 rutinas, ideal para 3 o 6 días a la semana.',
@@ -229,6 +235,49 @@ const TEMPLATES = [
       { name: 'Cuerpo completo B', days: [3], items: [
         ['peso-muerto', 1, '5', 180], ['press-militar', 3, '5', 180], ['dominadas', 3, '6-10', 120],
         ['zancadas', 2, '10', 90], ['curl-manc', 2, '10-12', 60]] }
+    ]
+  },
+  {
+    id: 'ep-dev', name: 'Entrenador Personal - Desarrollador',
+    desc: 'Empujes, tracciones y pierna con aproximaciones, top set y back-off. 6 días: el jueves es de descanso (recuperación o 30 minutos de caminadora) y el viernes tiene dos partes.',
+    routines: [
+      { name: 'Día 1: Empujes', days: [1], items: [
+        TP('press-banca', ['A', 1, 10, 40], ['A', 1, 5, 60], ['T', 1, '5-8', 74], ['B', 1, '8-10', 64]),
+        TP('press-incl-manc', ['T', 1, '6-8', 26], ['B', 2, '8-10', 22]),
+        TP('pec-deck', ['T', 1, '8-10', 73], ['B', 1, '10-12', 60]),
+        TP('press-militar', ['T', 1, '5-8', 40], ['B', 1, '8-10', 30]),
+        TP('press-frances', ['A', 1, 10, 10], ['T', 1, '6-8', 30], ['B', 2, '8-10', 22]),
+        TP('ext-polea', ['T', 1, '7-9', 22], ['B', 2, '9-12', 18]),
+        TP('elev-laterales', ['A', 1, 12, 5], ['E', 3, '10-20', 10])] },
+      { name: 'Día 2: Tracciones', days: [2], items: [
+        TP('remo-espalda-alta', ['A', 1, 10, 30], ['A', 1, 6, 45], ['T', 1, '6-8', 60], ['B', 2, '8-12', 50]),
+        TP('jalon-pecho', ['A', 1, 10, 35], ['T', 1, '8-10', 55], ['B', 2, '10-12', 45]),
+        TP('remo-polea', ['T', 1, '8-10', 55], ['B', 1, '10-12', 45]),
+        TP('curl-z', ['A', 1, 10, 10], ['T', 1, '6-8', 30], ['B', 2, '8-12', 20]),
+        TP('curl-martillo', ['T', 1, '7-9', 16], ['B', 2, '9-12', 12]),
+        TP('pajaros-maq', ['E', 3, '10-15', 60]),
+        TP('crunch-polea', ['A', 1, 12, 20], ['A', 1, 8, 30], ['E', 4, '10-20', 50])] },
+      { name: 'Días 3 y 6: Pierna', days: [3, 6], items: [
+        TP('curl-femoral', ['A', 1, 12, 27], ['A', 1, 8, 41], ['T', 1, '7-9', 54], ['B', 2, '9-12', 45]),
+        TP('sentadilla-hack', ['A', 1, 10, 40], ['A', 1, 6, 60], ['T', 1, '5-7', 85], ['B', 2, '8-10', 75]),
+        TP('peso-muerto-rumano', ['A', 1, 8, 40], ['T', 1, '5-7', 80], ['B', 2, '8-10', 60]),
+        TP('extension-cuad', ['T', 1, '8-10', 75], ['B', 2, '10-15', 60]),
+        TP('hip-thrust', ['A', 1, 10, 60], ['T', 1, '8-10', 100], ['B', 2, '10-12', 80]),
+        TP('aductores', ['A', 1, 10, 30], ['A', 1, 6, 50], ['T', 1, '8-10', 75], ['B', 2, '10-15', 60]),
+        TP('talones-pie', ['A', 1, 15, 60], ['A', 1, 10, 90], ['E', 4, '10-20', 126])] },
+      { name: 'Día 5A: Empujes', days: [5], items: [
+        TP('press-incl-manc', ['A', 1, 10, 14], ['A', 1, 6, 20], ['T', 1, '5-8', 26], ['B', 2, '8-10', 22]),
+        TP('pec-deck', ['T', 1, '7-9', 73], ['B', 2, '10-12', 60]),
+        TP('elev-laterales', ['A', 1, 12, 5], ['E', 3, '10-20', 10]),
+        TP('press-frances', ['A', 1, 10, 10], ['T', 1, '6-8', 30], ['B', 2, '8-10', 22]),
+        TP('ext-polea', ['T', 1, '7-9', 22], ['B', 1, '9-12', 18])] },
+      { name: 'Día 5B: Tracciones', days: [5], items: [
+        TP('remo-espalda-alta', ['A', 1, 10, 30], ['A', 1, 6, 45], ['T', 1, '6-8', 60], ['B', 2, '8-12', 50]),
+        TP('jalon-pecho', ['A', 1, 10, 35], ['T', 1, '8-10', 55], ['B', 2, '10-12', 45]),
+        TP('pajaros-maq', ['E', 2, '10-15', 60]),
+        TP('curl-z', ['A', 1, 10, 10], ['T', 1, '7-9', 30], ['B', 1, '9-12', 20]),
+        TP('curl-martillo', ['T', 1, '8-10', 16], ['B', 1, '10-12', 12]),
+        TP('crunch-polea', ['A', 1, 12, 20], ['A', 1, 8, 30], ['T', 1, '5-8', 50], ['B', 2, '8-10', 40])] }
     ]
   }
 ];
