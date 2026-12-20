@@ -11,6 +11,9 @@ Los cambios importantes de cada versión. El formato sigue [Keep a Changelog](ht
 ### Arreglado
 - En la calculadora, el disco de 1,25 kg aparecía como "1,3" en el texto "Por lado".
 - Al cambiar entre series simples y detalladas en una rutina se borraban los datos del otro modo.
+- "Borrar todos mis datos" ahora los quita de verdad del dispositivo; antes quedaban guardados, solo ocultos. "Importar → Reemplazar todo" tampoco deja restos de lo anterior.
+- Al terminar un entreno, se guarda en el historial antes de cerrar el entreno en curso: si la app se cierra justo en ese momento, ya no se pierde.
+- Si el teléfono se queda sin espacio y no se pueden guardar los datos, la app lo avisa. Un entreno que no se pudo guardar sigue abierto para intentarlo otra vez.
 
 ### Añadido
 - Recordatorios de entreno (app de Android): los días que tengas una rutina asignada, una notificación te dice qué toca, a la hora que elijas (por defecto 5:00 p. m.). Funcionan con la app cerrada y después de reiniciar el teléfono, y no avisan si ese día ya registraste el entreno.

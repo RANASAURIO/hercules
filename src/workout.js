@@ -437,11 +437,18 @@ A['wo-finish'] = async () => {
   const ok = await confirmSheet({ title: '¿Terminar el entreno?', text: pending ? `Tienes ${plural(pending, 'serie', 'series')} con datos sin marcar; no se guardarán.` : `Se guardarán ${plural(done, 'serie', 'series')} en tu historial.`, ok: 'Terminar y guardar', cancel: 'Seguir' });
   if (!ok) return;
   const rec = { id: w.id, name: (w.name || '').trim() || 'Entreno', rid: w.rid || null, start: w.start, end: now(), note: (w.note || '').trim(), items: cleanItems(w) };
+  // Primero se guarda el entreno terminado y solo después se borra el entreno en curso:
+  // si la app se cierra en medio, no se pierde nada.
+  put('wo', rec, { quiet: true });
+  if (!saveLocal(true)) {
+    delete S.wo[rec.id]; VER++;
+    toast('No se pudo guardar el entreno: falta espacio. Libera espacio y vuelve a tocar Terminar.');
+    return;
+  }
   ACTIVE = null; saveActive(true);
   W.open = false; keepAwake(false);
   $('#layer').classList.add('hide'); $('#layer').innerHTML = '';
   renderRest();
-  put('wo', rec);
   render();
   showSummary(rec);
 };

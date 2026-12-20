@@ -96,11 +96,20 @@ function loadLocal() {
   } catch (e) {}
   VER++;
 }
-let saveTimer = null;
+let saveTimer = null, saveWarned = 0;
+// Devuelve false si no se pudo guardar (solo con immediate); siempre avisa a la persona
 function saveLocal(immediate) {
   clearTimeout(saveTimer);
-  const go = () => store.set(LS_KEY, JSON.stringify(S));
-  if (immediate) go(); else saveTimer = setTimeout(go, 120);
+  const go = () => { const ok = store.set(LS_KEY, JSON.stringify(S)); if (!ok) saveFailed(); return ok; };
+  if (immediate) return go();
+  saveTimer = setTimeout(go, 120);
+  return true;
+}
+// Sin espacio o sin permiso de guardado: que no pase en silencio (máximo un aviso por minuto)
+function saveFailed() {
+  if (now() - saveWarned < 60000) return;
+  saveWarned = now();
+  try { toast('No se pudieron guardar tus datos. Libera espacio en el teléfono y haz una copia en Ajustes.'); } catch (e) {}
 }
 
 function put(kind, rec, opts = {}) {

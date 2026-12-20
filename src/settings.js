@@ -246,8 +246,14 @@ A.import = () => {
 };
 // j viene de cleanBackup: ids y campos ya revisados
 function importData(j, replace) {
-  const t = now();
-  if (replace) for (const k of KINDS) for (const r of Object.values(S[k])) if (!r.del) S[k][r.id] = { ...r, del: 1, u: t };
+  const t = now(), oldEx = S.ex;
+  if (replace) {
+    // Reemplazar borra de verdad lo anterior. Solo se conservan (ocultos) los ejercicios
+    // propios que el historial de la copia todavía nombra, para que no salgan como desconocidos.
+    const used = new Set(j.wo.flatMap(w => (w.items || []).map(it => it.ex)));
+    for (const k of KINDS) S[k] = {};
+    for (const [id, r] of Object.entries(oldEx)) if (used.has(id)) S.ex[id] = { ...r, del: 1, u: t };
+  }
   let n = 0;
   for (const k of KINDS) {
     for (const r of j[k]) {
@@ -257,13 +263,14 @@ function importData(j, replace) {
     }
   }
   if (j.settings && replace) { S.settings = { ...DEFAULT_SETTINGS, ...j.settings, bk: S.settings.bk, u: t + 1 }; applyTheme(); }
-  VER++; saveLocal(true); syncReminders(); render();
+  VER++; syncReminders(); render();
+  if (!saveLocal(true)) { toast('No se pudo guardar la copia: falta espacio. Libera espacio e impórtala otra vez.'); return; }
   toast(`Importaste ${plural(n, 'elemento', 'elementos')}`);
 }
 A.wipe = async () => {
   if (!await confirmSheet({ title: '¿Borrar todos tus datos?', text: 'Se eliminan de este dispositivo los entrenos, rutinas, ejercicios propios y registros de peso. Haz una copia antes si quieres conservarlos.', ok: 'Borrar todo', danger: true })) return;
-  const t = now();
-  for (const k of KINDS) for (const r of Object.values(S[k])) if (!r.del) S[k][r.id] = { ...r, del: 1, u: t };
+  // Se borran de verdad, también los eliminados antes que quedaban guardados para "Deshacer"
+  for (const k of KINDS) S[k] = {};
   VER++; saveLocal(true); syncReminders(); ui.stack = []; ui.tab = 'home'; render();
   toast('Datos borrados');
 };

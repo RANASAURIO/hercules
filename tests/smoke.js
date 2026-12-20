@@ -99,9 +99,12 @@ async function open(browser, { url, data = null, init = null } = {}) {
     await page.click('[data-a="rest-skip"]');
     await page.locator('#layer [data-a="set-done"]').nth(1).click();
     await page.click('[data-a="rest-skip"]');
+    // Cuando se borra el entreno en curso, el terminado ya debe estar guardado
+    await page.evaluate(() => { const id = ACTIVE.id, del = store.del; store.del = k => { if (k === LS_ACTIVE) window.__orden = (localStorage.getItem(LS_KEY) || '').includes(`"${id}"`); del(k); }; });
     await page.click('#layer [data-a="wo-finish"]'); await page.click('.scrim [data-r="1"]'); await page.waitForTimeout(300);
     const after = await page.evaluate(() => workouts().length);
     ok(after === before + 1, 'terminar un entreno lo guarda en el historial');
+    ok(await page.evaluate(() => window.__orden) === true, 'el entreno se guarda antes de borrar el entreno en curso');
     ok(!page.errs.length, `sin errores en el entreno ${page.errs.join(' | ')}`);
     await ctx.close();
   }
@@ -320,6 +323,45 @@ async function open(browser, { url, data = null, init = null } = {}) {
     ok(rem.h === 6 && rem.m === 30, 'cambiar la hora reprograma el aviso');
     ok(!page.errs.length, `sin errores en modo APK ${page.errs.join(' | ')}`);
     ok(!(await page.evaluate(() => window.__csp)).length, 'la política de seguridad no bloquea nada en el APK');
+    await ctx.close();
+  }
+
+  // 7) Borrar datos, reemplazar con una copia y fallas de guardado
+  {
+    const { ctx, page } = await open(browser, { url: WEB, data: seed() });
+    // Reemplazar deja solo lo de la copia, sin restos de lo anterior
+    const rep = await page.evaluate(() => {
+      importData(cleanBackup({ app: 'hierro', wo: [{ id: 'solo1', start: 1, end: 2, name: 'Único', items: [] }] }), true);
+      const j = JSON.parse(localStorage.getItem(LS_KEY));
+      return Object.keys(j.wo).length === 1 && !Object.keys(j.rt).length && !Object.keys(j.bw).length;
+    });
+    ok(rep, 'reemplazar con una copia no deja datos anteriores guardados');
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(browser, { url: WEB, data: seed() });
+    const nombre = await page.evaluate(() => workouts()[0].name);
+    await page.evaluate(() => { const r = live('rt')[0]; remove('rt', r.id); });
+    await page.click('.top [data-a="settings"]'); await page.click('[data-a="wipe"]'); await page.click('.scrim [data-r="1"]'); await page.waitForTimeout(200);
+    const j = await page.evaluate(() => JSON.parse(localStorage.getItem(LS_KEY)));
+    ok(['ex', 'rt', 'wo', 'bw'].every(k => !Object.keys(j[k]).length) && !JSON.stringify(j).includes(nombre), 'borrar todos mis datos los quita de verdad del dispositivo');
+    ok(!page.errs.length, `sin errores al borrar ${page.errs.join(' | ')}`);
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(browser, { url: WEB, data: seed() });
+    const before = await page.evaluate(() => workouts().length);
+    await page.click('.tab[data-tab="routines"]');
+    await page.click('[data-a="start-rt"] >> nth=0'); await page.waitForTimeout(300);
+    await page.locator('#layer [data-a="set-done"]').nth(0).click();
+    await page.click('[data-a="rest-skip"]');
+    await page.evaluate(() => { store.set = () => false; }); // el teléfono se quedó sin espacio
+    await page.click('#layer [data-a="wo-finish"]'); await page.click('.scrim [data-r="1"]'); await page.waitForTimeout(300);
+    const r = await page.evaluate(() => ({ n: workouts().length, activo: !!ACTIVE, abierto: W.open, aviso: ($('.toast') || {}).textContent || '' }));
+    ok(r.n === before && r.activo && r.abierto && /No se pudo guardar el entreno/.test(r.aviso), 'si no hay espacio, el entreno sigue abierto y se avisa');
+    const imp = await page.evaluate(() => { importData(cleanBackup({ app: 'hierro', wo: [] }), false); return $('.toast').textContent; });
+    ok(/No se pudo guardar la copia/.test(imp), 'si no hay espacio, la importación avisa');
+    ok(!page.errs.length, `sin errores sin espacio ${page.errs.join(' | ')}`);
     await ctx.close();
   }
 
