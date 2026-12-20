@@ -39,27 +39,9 @@ Como los datos están solo en tu dispositivo, haz una copia en Google Drive de v
 
 Hércules es una sola página web (HTML, CSS y JavaScript, sin frameworks) que corre igual en el navegador y dentro de la app de Android. No hay servidor: todo pasa en tu teléfono.
 
-```mermaid
-flowchart LR
-    U(["Tú"]) -->|tocas y escribes| UI["Pantallas<br/>views.js · workout.js · settings.js"]
-    UI -->|"guardar, borrar"| S["Datos de la app<br/>core.js"]
-    S <-->|"se guarda solo"| LS[("Memoria del teléfono<br/>localStorage")]
-    S --> E["Estadísticas y récords<br/>1RM, volumen, rachas"]
-    E --> UI
-    S -->|"exportar .json o .csv"| F["Copia de seguridad<br/>Google Drive o un archivo"]
-    F -->|"importar y revisar"| S
-
-    subgraph AND ["Solo en la app de Android"]
-        B["Puente con Android<br/>HierroAndroid"]
-        G["Guardar como<br/>Drive, Descargas"]
-        R["Recordatorios<br/>alarma y notificación"]
-        P["Pantalla encendida<br/>y colores de las barras"]
-    end
-    UI -->|"usa funciones del teléfono"| B
-    B --> G
-    B --> R
-    B --> P
-```
+<p align="center">
+  <img src="docs/img/funcionamiento.png" alt="Diagrama: tú usas las pantallas; las pantallas guardan tus datos y muestran estadísticas; los datos se guardan en la memoria del teléfono y en copias de seguridad; en Android, un puente da acceso a guardar en Drive, recordatorios, pantalla encendida y colores de las barras." width="100%">
+</p>
 
 - **Pantallas:** cada sección (Inicio, Rutinas, Historial, Progreso, Peso, Ajustes y el entreno en curso) se dibuja a partir de los datos.
 - **Datos:** rutinas, entrenos, ejercicios propios y peso corporal viven en la memoria del navegador o del WebView. Cada cambio se guarda al instante.
@@ -68,17 +50,11 @@ flowchart LR
 
 Así se arman las dos versiones a partir del mismo código:
 
-```mermaid
-flowchart LR
-    SRC["Código fuente<br/>src/*.js y style.css"] --> BP["build.py<br/>une todo en un solo index.html<br/>y agrega la política de seguridad"]
-    BP --> WEB["App web pwa/<br/>funciona sin conexión"]
-    WEB --> GP["GitHub Pages"]
-    BP --> AS["android/assets/index.html"]
-    AS --> BA["tools/build_apk.py<br/>apktool y firma"]
-    BA --> APK["Hercules-X.Y.apk<br/>Releases"]
-```
+<p align="center">
+  <img src="docs/img/construccion.png" alt="Diagrama: el código fuente pasa por build.py, que genera la app web (publicada en GitHub Pages) y, con build_apk.py, el APK que se publica en Releases." width="100%">
+</p>
 
-Los detalles están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+Los detalles están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md). Los diagramas se editan en `docs/diagramas/` y se convierten en imagen con `node ../docs/diagramas/capturar.js` desde la carpeta `tests/`.
 
 ## Construir desde el código
 

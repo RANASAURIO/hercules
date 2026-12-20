@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<!-- Fuente del diagrama docs/img/funcionamiento.png. Para regenerarlo, desde tests/: node ../docs/diagramas/capturar.js -->
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Cinzel:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#17202B; --mut:#5B6878; --line:#C9D1DA; --bg:#E8EBEE; --blue:#1E4FD8; --blue-l:#E3EAFB;
+          --terra:#C9653A; --terra-l:#FBEDE5; --green:#2E9E5B; --green-l:#E4F4EA; --orange:#E07A2E; --orange-l:#FFF1E6; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Barlow, 'Segoe UI', Arial, sans-serif; color: var(--ink); background: #fff; width: 1280px; padding: 36px 40px 40px; }
+  .head { display: flex; align-items: center; gap: 16px; margin-bottom: 26px; }
+  .head img { width: 64px; height: 64px; }
+  .head h1 { font-family: Cinzel, serif; font-size: 34px; letter-spacing: 2px; }
+  .head p { color: var(--mut); font-size: 19px; margin-top: 2px; }
+  .wrap { display: grid; grid-template-columns: 1fr 92px 330px; align-items: start; }
+  .col { display: flex; flex-direction: column; align-items: stretch; }
+  .layer { border-radius: 18px; padding: 16px 18px 18px; position: relative; }
+  .tag { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 15px; letter-spacing: 1.2px; text-transform: uppercase; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .tag b { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #fff; font-size: 14px; letter-spacing: 0; }
+  .row { display: flex; gap: 14px; }
+  .card { flex: 1; background: #fff; border-radius: 14px; padding: 14px 16px; border: 2px solid var(--line); }
+  .card h3 { font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .card p { color: var(--mut); font-size: 16.5px; margin-top: 4px; line-height: 1.35; }
+  .ic { font-size: 26px; line-height: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+  .chip { background: var(--blue-l); color: var(--blue); font-weight: 600; font-size: 15px; padding: 4px 11px; border-radius: 999px; }
+
+  .you { align-self: center; background: var(--terra); color: #fff; border-radius: 999px; padding: 12px 30px; display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 700; box-shadow: 0 3px 0 #9E4A25; }
+  .you small { font-weight: 500; font-size: 17px; opacity: .92; }
+
+  .l1 { background: var(--blue-l); border: 2px solid var(--blue); }
+  .l1 .tag { color: var(--blue); } .l1 .tag b { background: var(--blue); }
+  .l2 { background: #EEF1F4; border: 2px solid var(--ink); }
+  .l2 .tag { color: var(--ink); } .l2 .tag b { background: var(--ink); }
+  .l2 .data { background: var(--ink); border-color: var(--ink); color: #fff; } .l2 .data p { color: #C9D1DA; }
+  .l2 .stat { border-color: var(--orange); background: var(--orange-l); }
+  .l3 { background: var(--green-l); border: 2px solid var(--green); }
+  .l3 .tag { color: #1F7A43; } .l3 .tag b { background: var(--green); }
+  .l3 .mem { border-color: var(--green); }
+  .l3 .bk { border: 2px dashed var(--mut); }
+
+  .and { background: #F2FAF5; border: 2px solid var(--green); border-radius: 18px; padding: 16px 16px 18px; }
+  .and .tag { color: #1F7A43; }
+  .bridge { background: var(--green); color: #fff; border-color: #1F7A43; text-align: center; }
+  .bridge h3 { justify-content: center; } .bridge p { color: #DDF2E5; }
+  .feat { margin-top: 10px; display: flex; align-items: flex-start; gap: 12px; }
+  .feat .card { padding: 11px 14px; border-color: var(--green); }
+  .feat h3 { font-size: 19px; } .feat p { font-size: 15.5px; }
+
+  /* flechas verticales entre capas */
+  .v { display: flex; justify-content: space-around; padding: 0 60px; height: 64px; }
+  .va { display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--mut); font-weight: 600; font-size: 16px; position: relative; width: 210px; }
+  .va::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 3px solid var(--mut); }
+  .va span { background: #fff; padding: 2px 8px; border-radius: 6px; z-index: 1; border: 1px solid var(--line); }
+  .va.down::after, .va.both::after { content: ''; position: absolute; bottom: -2px; left: calc(50% - 8px); border: 8px solid transparent; border-top: 11px solid var(--mut); border-bottom: 0; }
+  .va.up::after, .va.both > i { content: ''; position: absolute; top: -2px; left: calc(50% - 8px); border: 8px solid transparent; border-bottom: 11px solid var(--mut); border-top: 0; }
+  .va.both > i { display: block; width: 0; height: 0; }
+
+  /* flecha horizontal hacia Android */
+  .h { position: relative; height: 100%; }
+  .h .ln { position: absolute; top: 205px; left: 0; right: 10px; border-top: 3px solid var(--green); }
+  .h .ln::after { content: ''; position: absolute; right: -12px; top: -9.5px; border: 8px solid transparent; border-left: 12px solid var(--green); border-right: 0; }
+  .h span { position: absolute; top: 160px; left: 0; right: 0; text-align: center; color: #1F7A43; font-weight: 600; font-size: 15px; line-height: 1.15; }
+
+  .foot { margin-top: 22px; color: var(--mut); font-size: 16px; display: flex; gap: 22px; }
+  .foot b { color: var(--ink); }
+</style>
+</head>
+<body>
+  <div class="head">
+    <img src="../img/logo.png" alt="">
+    <div><h1>HÉRCULES POR DENTRO</h1><p>Cómo funciona la app en tu teléfono. No hay servidores: todo pasa en tu dispositivo.</p></div>
+  </div>
+
+  <div class="wrap">
+    <div class="col">
+      <div class="you"><span class="ic">👤</span>Tú <small>tocas, escribes y entrenas</small></div>
+      <div class="v"><div class="va down"><span>usas la app</span></div></div>
+
+      <div class="layer l1">
+        <div class="tag"><b>1</b>Lo que ves</div>
+        <div class="card" style="border-color:var(--blue)">
+          <h3><span class="ic">🖥️</span>Pantallas</h3>
+          <p>Cada pantalla se dibuja a partir de tus datos. Los botones guardan, cambian o borran.</p>
+          <div class="chips"><span class="chip">Inicio</span><span class="chip">Rutinas</span><span class="chip">Entreno en curso</span><span class="chip">Historial</span><span class="chip">Progreso</span><span class="chip">Peso</span><span class="chip">Ajustes</span></div>
+        </div>
+      </div>
+
+      <div class="v"><div class="va down"><span>guardas una serie</span></div><div class="va up"><span>ves tus récords</span></div></div>
+
+      <div class="layer l2">
+        <div class="tag"><b>2</b>Lo que la app recuerda y calcula</div>
+        <div class="row">
+          <div class="card data"><h3><span class="ic">🧠</span>Tus datos</h3><p>Rutinas, entrenos con cada serie, ejercicios propios, peso corporal y ajustes.</p></div>
+          <div class="card stat"><h3><span class="ic">📈</span>Estadísticas</h3><p>Récords personales, 1RM estimado, volumen, rachas y mapa muscular.</p></div>
+        </div>
+      </div>
+
+      <div class="v"><div class="va both"><i></i><span>se guarda al instante</span></div><div class="va both"><i></i><span>exportar · importar</span></div></div>
+
+      <div class="layer l3">
+        <div class="tag"><b>3</b>Dónde se guarda</div>
+        <div class="row">
+          <div class="card mem"><h3><span class="ic">💾</span>Memoria del teléfono</h3><p>Funciona sin internet. Desinstalar la app la borra.</p></div>
+          <div class="card bk"><h3><span class="ic">☁️</span>Copia de seguridad</h3><p>Un archivo .json en Google Drive. Al importarla, la app revisa cada dato.</p></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="h"><span>usa funciones<br>del teléfono</span><div class="ln"></div></div>
+
+    <div class="and">
+      <div class="tag">🤖 Solo en la app de Android</div>
+      <div class="card bridge"><h3><span class="ic">🔌</span>Puente con Android</h3><p>Conecta la página con el teléfono</p></div>
+      <div class="feat"><div class="card"><h3><span class="ic">📂</span>Guardar en Drive</h3><p>La ventana "Guardar como" del sistema</p></div></div>
+      <div class="feat"><div class="card"><h3><span class="ic">🔔</span>Recordatorios</h3><p>Avisan qué rutina toca, con la app cerrada</p></div></div>
+      <div class="feat"><div class="card"><h3><span class="ic">🔆</span>Pantalla encendida</h3><p>No se bloquea entre series</p></div></div>
+      <div class="feat"><div class="card"><h3><span class="ic">🎨</span>Barras del sistema</h3><p>Siguen el tema claro u oscuro</p></div></div>
+    </div>
+  </div>
+
+  <div class="foot"><span><b>Una sola página web</b> (HTML, CSS y JavaScript) que corre igual en el navegador y dentro de la app de Android.</span></div>
+</body>
+</html>

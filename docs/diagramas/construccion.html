@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<!-- Fuente del diagrama docs/img/construccion.png. Para regenerarlo, desde tests/: node ../docs/diagramas/capturar.js -->
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#17202B; --mut:#5B6878; --line:#C9D1DA; --blue:#1E4FD8; --blue-l:#E3EAFB; --green:#2E9E5B; --green-l:#E4F4EA; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Barlow, 'Segoe UI', Arial, sans-serif; color: var(--ink); background: #fff; width: 1280px; padding: 30px 40px 34px; }
+  h1 { font-family: 'Barlow Condensed', sans-serif; font-size: 30px; font-weight: 700; }
+  .sub { color: var(--mut); font-size: 18px; margin: 2px 0 22px; }
+  .grid { display: grid; grid-template-columns: 230px 56px 270px 56px 1fr; align-items: center; }
+  .card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .card h3 { font-size: 21px; display: flex; align-items: center; gap: 9px; }
+  .card p { color: var(--mut); font-size: 16px; margin-top: 4px; line-height: 1.35; }
+  .card code { font-family: Consolas, monospace; font-size: 15px; background: #EEF1F4; padding: 1px 5px; border-radius: 5px; color: var(--ink); }
+  .ic { font-size: 24px; }
+  .dark { background: var(--ink); border-color: var(--ink); color: #fff; } .dark p { color: #C9D1DA; } .dark code { background: #2A3646; color: #fff; }
+  .arrow { position: relative; height: 3px; background: var(--mut); margin: 0 8px 0 4px; }
+  .arrow::after { content: ''; position: absolute; right: -10px; top: -7.5px; border: 9px solid transparent; border-left: 12px solid var(--mut); border-right: 0; }
+  .outs { display: flex; flex-direction: column; gap: 18px; }
+  .out { display: flex; align-items: center; }
+  .out .card { flex: 1; }
+  .out .arrow { width: 44px; flex: none; }
+  .web { border-color: var(--blue); background: var(--blue-l); }
+  .apk { border-color: var(--green); background: var(--green-l); }
+  .fin.web { background: #fff; } .fin.apk { background: var(--green); color: #fff; border-color: #1F7A43; } .fin.apk p { color: #DDF2E5; }
+  .fork { position: relative; height: 100%; }
+  .fork svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+</style>
+</head>
+<body>
+  <h1>Cómo se arman las dos versiones</h1>
+  <p class="sub">El mismo código sirve para la app web y para el APK de Android.</p>
+  <div class="grid">
+    <div class="card"><h3><span class="ic">📝</span>Código fuente</h3><p><code>src/*.js</code> y <code>style.css</code></p></div>
+    <div class="arrow"></div>
+    <div class="card dark"><h3><span class="ic">⚙️</span>build.py</h3><p>Une todo en un solo <code>index.html</code> y agrega la política de seguridad</p></div>
+    <div class="fork"><svg viewBox="0 0 56 200" preserveAspectRatio="none"><path d="M0 100 H22 V30 H50 M22 100 V170 H50" fill="none" stroke="#5B6878" stroke-width="3"/><path d="M47 22 L58 30 L47 38 Z M47 162 L58 170 L47 178 Z" fill="#5B6878"/></svg></div>
+    <div class="outs">
+      <div class="out"><div class="card web"><h3><span class="ic">🌐</span>App web</h3><p>Funciona sin conexión</p></div><div class="arrow"></div><div class="card fin web"><h3>GitHub Pages</h3><p>ranasaurio.github.io/hercules</p></div></div>
+      <div class="out"><div class="card apk"><h3><span class="ic">🛠️</span>build_apk.py</h3><p>apktool y firma oficial</p></div><div class="arrow"></div><div class="card fin apk"><h3><span class="ic">📦</span>Hercules-X.Y.apk</h3><p>Se publica en Releases</p></div></div>
+    </div>
+  </div>
+</body>
+</html>
