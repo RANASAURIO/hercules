@@ -1,4 +1,8 @@
-# Hércules
+<p align="center">
+  <img src="docs/img/logo.png" alt="Logo de Hércules: una H blanca dentro de una corona de laurel" width="160">
+</p>
+
+<h1 align="center">Hércules</h1>
 
 **Registro de entrenamiento de gym, libre y sin anuncios.** Planea tus rutinas, registra cada serie, mira tu progreso y aprende cada ejercicio con una animación. Todo en español y sin crear cuentas: tus datos son tuyos.
 
@@ -23,8 +27,58 @@ Como los datos están solo en tu dispositivo, haz una copia en Google Drive de v
 
 ## Instalar
 
-- **Android:** descarga el último `Hercules-X.Y.apk` de la sección [*Releases*](../../releases) y ábrelo en tu teléfono. Android te pedirá permitir la instalación desde esa fuente. Las versiones nuevas se instalan encima sin perder tus datos.
+- **Android (7.0 o más nuevo):**
+  1. Entra a la [última versión](../../releases/latest) y, en *Assets*, toca `Hercules-X.Y.apk` para descargarlo.
+  2. Ábrelo en tu teléfono. Android te pedirá permitir la instalación desde esa fuente.
+  3. Para actualizar, instala el APK nuevo encima: tus datos se conservan. Si Android ofrece desinstalar, no aceptes, porque desinstalar borra los datos.
+
+  Las versiones anteriores y lo que cambió en cada una están en [*Releases*](../../releases) y en el [registro de cambios](CHANGELOG.md).
 - **Web (Android, iPhone o computador):** abre **https://ranasaurio.github.io/hercules/** y elige "Instalar app" o "Añadir a pantalla de inicio".
+
+## Cómo funciona por dentro
+
+Hércules es una sola página web (HTML, CSS y JavaScript, sin frameworks) que corre igual en el navegador y dentro de la app de Android. No hay servidor: todo pasa en tu teléfono.
+
+```mermaid
+flowchart LR
+    U(["Tú"]) -->|tocas y escribes| UI["Pantallas<br/>views.js · workout.js · settings.js"]
+    UI -->|"guardar, borrar"| S["Datos de la app<br/>core.js"]
+    S <-->|"se guarda solo"| LS[("Memoria del teléfono<br/>localStorage")]
+    S --> E["Estadísticas y récords<br/>1RM, volumen, rachas"]
+    E --> UI
+    S -->|"exportar .json o .csv"| F["Copia de seguridad<br/>Google Drive o un archivo"]
+    F -->|"importar y revisar"| S
+
+    subgraph AND ["Solo en la app de Android"]
+        B["Puente con Android<br/>HierroAndroid"]
+        G["Guardar como<br/>Drive, Descargas"]
+        R["Recordatorios<br/>alarma y notificación"]
+        P["Pantalla encendida<br/>y colores de las barras"]
+    end
+    UI -->|"usa funciones del teléfono"| B
+    B --> G
+    B --> R
+    B --> P
+```
+
+- **Pantallas:** cada sección (Inicio, Rutinas, Historial, Progreso, Peso, Ajustes y el entreno en curso) se dibuja a partir de los datos.
+- **Datos:** rutinas, entrenos, ejercicios propios y peso corporal viven en la memoria del navegador o del WebView. Cada cambio se guarda al instante.
+- **Copias:** al importar, la app revisa cada registro antes de aceptarlo, para que un archivo dañado no rompa nada.
+- **Android:** la app nativa es un WebView pequeño que carga la misma página. Añade lo que el navegador no da: guardar archivos en Drive, recordatorios con la app cerrada y mantener la pantalla encendida.
+
+Así se arman las dos versiones a partir del mismo código:
+
+```mermaid
+flowchart LR
+    SRC["Código fuente<br/>src/*.js y style.css"] --> BP["build.py<br/>une todo en un solo index.html<br/>y agrega la política de seguridad"]
+    BP --> WEB["App web pwa/<br/>funciona sin conexión"]
+    WEB --> GP["GitHub Pages"]
+    BP --> AS["android/assets/index.html"]
+    AS --> BA["tools/build_apk.py<br/>apktool y firma"]
+    BA --> APK["Hercules-X.Y.apk<br/>Releases"]
+```
+
+Los detalles están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
 ## Construir desde el código
 
