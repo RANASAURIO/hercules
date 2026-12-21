@@ -4,7 +4,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { chromium } = require(require.resolve('playwright', { paths: [process.cwd(), __dirname] }));
 
-const DIAGRAMAS = ['funcionamiento', 'construccion'];
+const DIAGRAMAS = ['arquitectura', 'datos', 'construccion'];
 
 (async () => {
   const browser = await chromium.launch();

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<!-- Fuente del diagrama docs/img/arquitectura.png. Para regenerarlo, desde tests/: node ../docs/diagramas/capturar.js -->
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Cinzel:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#17202B; --mut:#5B6878; --line:#C9D1DA; --blue:#1E4FD8; --blue-l:#E3EAFB; --terra:#C9653A; --terra-l:#FBEDE5;
+          --green:#2E9E5B; --green-l:#E4F4EA; --orange:#E07A2E; --orange-l:#FFF1E6; --gray-l:#EEF1F4; --purple:#6B4FD8; --purple-l:#EEEAFB; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Barlow, 'Segoe UI', Arial, sans-serif; color: var(--ink); background: #fff; width: 1440px; padding: 34px 40px 36px; }
+  code, .mono { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 14.5px; }
+  .head { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+  .head img { width: 58px; height: 58px; }
+  .head h1 { font-family: Cinzel, serif; font-size: 30px; letter-spacing: 2px; }
+  .head p { color: var(--mut); font-size: 18px; margin-top: 2px; }
+  .wrap { display: grid; grid-template-columns: 1fr 120px 390px; align-items: start; }
+  .col { display: flex; flex-direction: column; }
+  .layer { border-radius: 16px; padding: 14px 16px 16px; border: 2px solid; }
+  .tag { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 15px; letter-spacing: 1.2px; text-transform: uppercase; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .tag b { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; color: #fff; font-size: 13px; letter-spacing: .5px; }
+  .tag em { font-style: normal; font-family: Barlow, sans-serif; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--mut); font-size: 15px; }
+  .row { display: flex; gap: 10px; }
+  .box { flex: 1; background: #fff; border: 1.5px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+  .box h4 { font-size: 17px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .box h4 code { font-weight: 600; color: var(--mut); font-size: 13.5px; }
+  .box p { color: var(--mut); font-size: 14.5px; margin-top: 3px; line-height: 1.35; }
+  .box p code { color: var(--ink); background: var(--gray-l); padding: 0 4px; border-radius: 4px; font-size: 13.5px; }
+
+  .plat { border-color: var(--line); background: #fff; }
+  .plat .tag { color: var(--mut); } .plat .tag b { background: var(--mut); }
+  .ui { border-color: var(--blue); background: var(--blue-l); } .ui .tag { color: var(--blue); } .ui .tag b { background: var(--blue); }
+  .ui .box { border-color: #B9C8F3; }
+  .lg { border-color: var(--ink); background: var(--gray-l); } .lg .tag { color: var(--ink); } .lg .tag b { background: var(--ink); }
+  .lg .state { background: var(--ink); border-color: var(--ink); color: #fff; } .lg .state p { color: #C9D1DA; } .lg .state p code { background: #2A3646; color: #fff; }
+  .db { border-color: var(--green); background: var(--green-l); } .db .tag { color: #1F7A43; } .db .tag b { background: var(--green); }
+  .db .box { border-color: #A9DABB; }
+  .cyl { position: relative; border-radius: 50% / 14px; padding-top: 20px; }
+  .ext { border-color: var(--orange); background: var(--orange-l); } .ext .tag { color: #B85A17; } .ext .tag b { background: var(--orange); }
+
+  .arr { display: flex; justify-content: space-around; height: 46px; padding: 0 80px; }
+  .a { position: relative; width: 340px; display: flex; align-items: center; justify-content: center; }
+  .a::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 2.5px solid var(--mut); }
+  .a span { z-index: 1; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; font-size: 14px; color: var(--mut); font-weight: 600; }
+  .a span code { font-size: 13px; color: var(--ink); }
+  .a.dn::after { content: ''; position: absolute; bottom: -1px; left: calc(50% - 7px); border: 7px solid transparent; border-top: 10px solid var(--mut); border-bottom: 0; }
+  .a.up::after { content: ''; position: absolute; top: -1px; left: calc(50% - 7px); border: 7px solid transparent; border-bottom: 10px solid var(--mut); border-top: 0; }
+
+  .and { border: 2px solid var(--green); background: #F2FAF5; border-radius: 16px; padding: 14px 14px 16px; display: flex; flex-direction: column; gap: 9px; }
+  .and .tag { color: #1F7A43; margin-bottom: 2px; } .and .tag b { background: var(--green); }
+  .and .box { border-color: #A9DABB; flex: none; }
+  .and .bridge { background: var(--green); border-color: #1F7A43; color: #fff; } .and .bridge p, .and .bridge h4 code { color: #DDF2E5; }
+  .and .bridge p code { background: #1F7A43; color: #fff; }
+  .mid { position: relative; }
+  .h { position: absolute; left: 4px; right: 4px; border-top: 2.5px solid var(--green); }
+  .h.r::after { content: ''; position: absolute; right: -2px; top: -8.25px; border: 7px solid transparent; border-left: 10px solid var(--green); border-right: 0; }
+  .h.l::after { content: ''; position: absolute; left: -2px; top: -8.25px; border: 7px solid transparent; border-right: 10px solid var(--green); border-left: 0; }
+  .hl { position: absolute; left: 0; right: 0; text-align: center; font-size: 13px; color: #1F7A43; font-weight: 600; line-height: 1.1; }
+  .legend { margin-top: 18px; display: flex; gap: 22px; color: var(--mut); font-size: 14.5px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; border: 2px solid; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <img src="../img/logo.png" alt="">
+    <div><h1>ARQUITECTURA DE HÉRCULES</h1><p>Aplicación de una sola página (SPA), sin frameworks ni servidor. Todo corre en el dispositivo.</p></div>
+  </div>
+
+  <div class="wrap">
+    <div class="col">
+      <div class="layer plat">
+        <div class="tag"><b>0</b>Plataforma <em>· el mismo index.html en las dos</em></div>
+        <div class="row">
+          <div class="box"><h4>🌐 Navegador (PWA) <code>pwa/</code></h4><p><code>sw.js</code> guarda la app en caché para usarla sin conexión · <code>manifest.webmanifest</code> la hace instalable · GitHub Pages</p></div>
+          <div class="box"><h4>🤖 App Android <code>WebView</code></h4><p><code>MainActivity</code> carga <code>file:///android_asset/index.html</code> · minSdk 24 · paquete <code>com.hierro.gym</code></p></div>
+        </div>
+      </div>
+
+      <div class="arr"><div class="a dn" style="width:520px"><span>carga un solo script, protegido por CSP con su huella SHA-256</span></div></div>
+
+      <div class="layer ui">
+        <div class="tag"><b>1</b>Interfaz · frontend <em>· HTML + CSS + JavaScript sin frameworks</em></div>
+        <div class="row">
+          <div class="box"><h4>Render <code>ui.js</code></h4><p><code>render()</code> pinta <code>VIEWS[tab]</code> o la pila <code>ui.stack</code> como texto HTML · hojas, avisos y escape con <code>esc()</code></p></div>
+          <div class="box"><h4>Eventos <code>main.js</code></h4><p>Delegación global: <code>data-a="x"</code> → <code>A.x()</code> al tocar · <code>data-i="x"</code> → <code>I.x()</code> al escribir</p></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <div class="box"><h4>Pantallas</h4><p><code>views.js</code> Inicio, Rutinas, Historial, Progreso, Peso · <code>workout.js</code> entreno en curso · <code>settings.js</code> Ajustes</p></div>
+          <div class="box"><h4>Gráficos</h4><p><code>charts.js</code> líneas y barras SVG · <code>body.js</code> mapa muscular · <code>demo.js</code> animación de ejercicios</p></div>
+        </div>
+      </div>
+
+      <div class="arr"><div class="a dn"><span><code>put()</code> · <code>remove()</code> · <code>putSettings()</code></span></div><div class="a up"><span>datos y cálculos en memoria</span></div></div>
+
+      <div class="layer lg">
+        <div class="tag"><b>2</b>Lógica y estado <em>· core.js + data.js</em></div>
+        <div class="row">
+          <div class="box state" style="flex:1.15"><h4>Estado <code>S</code></h4><p><code>settings</code> · <code>ex</code> · <code>rt</code> · <code>wo</code> · <code>bw</code> (objetos por <code>id</code>). Cada cambio marca <code>u</code> (fecha) y sube <code>VER</code>.</p></div>
+          <div class="box"><h4>Estadísticas</h4><p><code>workouts()</code>, <code>exHistory()</code>: récords, 1RM, volumen. Se memorizan por <code>VER</code>.</p></div>
+          <div class="box"><h4>Catálogo <code>data.js</code></h4><p>146 ejercicios fijos, músculos, equipos y plantillas (solo lectura)</p></div>
+        </div>
+      </div>
+
+      <div class="arr"><div class="a dn"><span><code>saveLocal()</code> JSON, 120 ms o al salir</span></div><div class="a up"><span><code>loadLocal()</code> al abrir</span></div></div>
+
+      <div class="row" style="gap:14px">
+        <div class="layer db" style="flex:1.25">
+          <div class="tag"><b>3</b>Base de datos local <em>· localStorage, clave → texto JSON</em></div>
+          <div class="row">
+            <div class="box"><h4>🗄️ <code style="color:var(--ink);font-size:15px">hierro.v1</code></h4><p>Todo el estado <code>S</code>: ajustes, ejercicios propios, rutinas, entrenos y peso</p></div>
+            <div class="box"><h4>⏱️ <code style="color:var(--ink);font-size:15px">hierro.active</code></h4><p>El entreno en curso, para no perderlo si se cierra la app</p></div>
+          </div>
+        </div>
+        <div class="layer ext" style="flex:1">
+          <div class="tag"><b>4</b>Archivos externos</div>
+          <div class="box"><h4>Copia <code>.json</code> · series <code>.csv</code></h4><p>Exportar: <code>exportData()</code> · Importar: <code>FileReader</code> → <code>cleanBackup()</code> valida todo antes de tocar <code>S</code></p></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mid">
+      <div class="hl" id="hl1">JS → Android<br>window.HierroAndroid</div>
+      <div class="h r" id="h1"></div>
+      <div class="h l" id="h2"></div>
+      <div class="hl" id="hl2">Android → JS<br>hierroBack()<br>hierroSaved()<br>hierroNotif()</div>
+    </div>
+
+    <div class="and">
+      <div class="tag"><b>A</b>Nativo Android <em>· smali, sin Gradle</em></div>
+      <div class="box"><h4>MainActivity</h4><p>Crea el WebView (JS y DOM storage activos; sin acceso a archivos ni ubicación) · botón atrás · resultados de "Guardar como" y del selector de archivos</p></div>
+      <div class="box"><h4>Client · Chrome</h4><p><code>Client</code>: solo navega en <code>file:///android_asset/</code>, los enlaces https van al navegador · <code>Chrome</code>: <code>&lt;input type="file"&gt;</code></p></div>
+      <div class="box bridge" id="bridge"><h4>Bridge <code>@JavascriptInterface</code></h4><p><code>save()</code> <code>bars()</code> <code>keepOn()</code> <code>remind()</code> <code>askNotify()</code> → cada llamada crea un <code>Op</code> en el hilo de la interfaz</p></div>
+      <div class="box"><h4>Op</h4><p>"Guardar como" (<code>ACTION_CREATE_DOCUMENT</code>, solo json/csv) · colores de las barras · <code>FLAG_KEEP_SCREEN_ON</code></p></div>
+      <div class="box"><h4>Rem <code>BroadcastReceiver</code></h4><p><code>AlarmManager</code> diaria + <code>NotificationManager</code> · se reprograma al reiniciar · datos en <code>SharedPreferences</code></p></div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span><i style="border-color:var(--blue);background:var(--blue-l)"></i>Interfaz</span>
+    <span><i style="border-color:var(--ink);background:var(--gray-l)"></i>Lógica</span>
+    <span><i style="border-color:var(--green);background:var(--green-l)"></i>Datos y Android nativo</span>
+    <span><i style="border-color:var(--orange);background:var(--orange-l)"></i>Entrada y salida de archivos</span>
+    <span>Sin servidores, cuentas ni base de datos remota.</span>
+  </div>
+<script>
+  // Las flechas del puente quedan a la altura del Bridge y de la capa de interfaz
+  const mid = document.querySelector('.mid').getBoundingClientRect(), b = document.getElementById('bridge').getBoundingClientRect();
+  const y = b.top + b.height / 2 - mid.top, set = (id, top) => document.getElementById(id).style.top = top + 'px';
+  set('h1', y - 14); set('h2', y + 14); set('hl1', y - 56); set('hl2', y + 22);
+</script>
+</body>
+</html>

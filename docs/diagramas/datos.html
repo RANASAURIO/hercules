@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<!-- Fuente del diagrama docs/img/datos.png. Para regenerarlo, desde tests/: node ../docs/diagramas/capturar.js -->
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#17202B; --mut:#5B6878; --line:#C9D1DA; --blue:#1E4FD8; --blue-l:#E3EAFB; --green:#2E9E5B; --green-l:#E4F4EA;
+          --orange:#E07A2E; --orange-l:#FFF1E6; --terra:#C9653A; --gray-l:#EEF1F4; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Barlow, 'Segoe UI', Arial, sans-serif; color: var(--ink); background: #fff; width: 1640px; padding: 30px 40px 34px; position: relative; }
+  code { font-family: Consolas, 'Cascadia Mono', monospace; }
+  h1 { font-family: 'Barlow Condensed', sans-serif; font-size: 32px; font-weight: 700; }
+  .sub { color: var(--mut); font-size: 17px; margin: 2px 0 16px; }
+  .store { display: flex; align-items: center; gap: 14px; background: var(--green-l); border: 2px solid var(--green); border-radius: 12px; padding: 10px 16px; margin-bottom: 54px; font-size: 16px; }
+  .store code { white-space: nowrap; font-size: 15px; background: #fff; border: 1px solid #A9DABB; padding: 2px 7px; border-radius: 6px; }
+  .store b { color: #1F7A43; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 96px; align-items: start; }
+  .colm { display: flex; flex-direction: column; gap: 22px; }
+  .t { border: 2px solid var(--ink); border-radius: 10px; overflow: hidden; background: #fff; }
+  .th { background: var(--ink); color: #fff; padding: 8px 12px; display: flex; justify-content: space-between; align-items: baseline; }
+  .th b { font-size: 19px; } .th code { font-size: 14px; color: #C9D1DA; }
+  .t.cat { border-color: var(--mut); border-style: dashed; } .t.cat .th { background: var(--mut); }
+  .t.set .th { background: #3A4656; } .t.set { border-color: #3A4656; }
+  .f { display: grid; grid-template-columns: 22px 168px 1fr; gap: 6px; padding: 4px 12px; font-size: 15px; border-top: 1px solid var(--gray-l); align-items: baseline; }
+  .f code { font-size: 14px; font-weight: 600; }
+  .f .ty { color: var(--mut); }
+  .f .k { font-size: 13px; text-align: center; }
+  .f.pk { background: #FFF8E6; }
+  .f.fk { background: var(--blue-l); } .f.fk .ty { color: var(--blue); font-weight: 600; }
+  .sub2 { margin: 2px 8px 8px 30px; border: 1.5px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .sub2 .sh { background: var(--gray-l); font-size: 13.5px; font-weight: 700; padding: 3px 10px; color: var(--mut); }
+  .sub2 .f { grid-template-columns: 22px 92px 1fr; font-size: 14px; }
+  .sub3 { margin-left: 24px; margin-right: 6px; }
+  .meta { color: var(--mut); font-size: 13.5px; padding: 5px 12px 7px; border-top: 1px solid var(--gray-l); background: #FAFBFC; }
+  svg#links { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .lab { position: absolute; background: #fff; border: 1.5px solid var(--blue); color: var(--blue); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 10px; white-space: nowrap; }
+  .legend { margin-top: 22px; display: flex; gap: 22px; color: var(--mut); font-size: 14.5px; flex-wrap: wrap; align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 16px; height: 14px; border-radius: 3px; display: inline-block; border: 1px solid var(--line); }
+</style>
+</head>
+<body>
+  <h1>Modelo de datos</h1>
+  <p class="sub">Base de datos local (localStorage): cada "tabla" es un objeto de registros indexados por <code>id</code>. Los pesos se guardan siempre en kg.</p>
+  <div class="store">🗄️ <span><code>localStorage["hierro.v1"]</code> = <code>{ settings, ex, rt, wo, bw }</code></span>
+    <span style="color:var(--mut)">· Todo registro lleva <b>u</b> (última modificación, ms) y <b>del: 1</b> si se borró con opción a deshacer · El entreno en curso va aparte en <code>localStorage["hierro.active"]</code></span></div>
+
+  <div class="grid">
+    <div class="colm">
+      <div class="t" id="T-rt">
+        <div class="th"><b>Rutina</b><code>rt</code></div>
+        <div class="f pk"><span class="k">🔑</span><code>id</code><span class="ty">texto único</span></div>
+        <div class="f"><span></span><code>name</code><span class="ty">texto · "Día 1: Empujes"</span></div>
+        <div class="f"><span></span><code>days</code><span class="ty">lista 0–6 (domingo a sábado)</span></div>
+        <div class="f"><span></span><code>ord</code><span class="ty">número · orden en la lista</span></div>
+        <div class="f"><span class="k">📋</span><code>items[ ]</code><span class="ty">ejercicios de la rutina</span></div>
+        <div class="sub2">
+          <div class="sh">items[ ]</div>
+          <div class="f fk" id="rt-ex"><span class="k">🔗</span><code>ex</code><span class="ty">→ Ejercicio.id</span></div>
+          <div class="f"><span></span><code>sets</code><span class="ty">número de series</span></div>
+          <div class="f"><span></span><code>reps</code><span class="ty">texto · "8-12"</span></div>
+          <div class="f"><span></span><code>rest</code><span class="ty">segundos de descanso</span></div>
+          <div class="f"><span></span><code>plan?</code><span class="ty">series detalladas</span></div>
+          <div class="sub2 sub3">
+            <div class="sh">plan.rows[ ]</div>
+            <div class="f"><span></span><code>k</code><span class="ty">tipo: '' · warm · top · back</span></div>
+            <div class="f"><span></span><code>n · r · w</code><span class="ty">series · reps · kg</span></div>
+            <div class="f"><span></span><code>rest</code><span class="ty">segundos</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="t set">
+        <div class="th"><b>Ajustes</b><code>settings</code></div>
+        <div class="f"><span></span><code>unit</code><span class="ty">'kg' · 'lb'</span></div>
+        <div class="f"><span></span><code>rest · bar</code><span class="ty">descanso (s) · barra (kg)</span></div>
+        <div class="f"><span></span><code>theme</code><span class="ty">auto · light · dark</span></div>
+        <div class="f"><span></span><code>sound · vib · wake</code><span class="ty">sí / no</span></div>
+        <div class="f"><span></span><code>rem · remH · remM</code><span class="ty">recordatorio y su hora</span></div>
+        <div class="f"><span></span><code>platesKg · platesLb</code><span class="ty">discos disponibles</span></div>
+        <div class="f"><span></span><code>goal · bk</code><span class="ty">meta de peso · última copia</span></div>
+        <div class="meta">Un solo registro (no es una lista)</div>
+      </div>
+    </div>
+
+    <div class="colm">
+      <div class="t" id="T-ex">
+        <div class="th"><b>Ejercicio propio</b><code>ex</code></div>
+        <div class="f pk"><span class="k">🔑</span><code>id</code><span class="ty">'c-…'</span></div>
+        <div class="f"><span></span><code>n</code><span class="ty">nombre</span></div>
+        <div class="f"><span></span><code>m</code><span class="ty">grupo muscular</span></div>
+        <div class="f"><span></span><code>e</code><span class="ty">equipo</span></div>
+        <div class="f"><span></span><code>t</code><span class="ty">qué se registra: w · bw · t · c</span></div>
+        <div class="f"><span></span><code>bar</code><span class="ty">barra con discos (sí / no)</span></div>
+      </div>
+      <div class="t cat" id="T-cat">
+        <div class="th"><b>Catálogo fijo</b><code>data.js</code></div>
+        <div class="f pk"><span class="k">🔑</span><code>id</code><span class="ty">'press-banca', 'sentadilla'…</span></div>
+        <div class="f"><span></span><code>n · m · e · t</code><span class="ty">mismos campos</span></div>
+        <div class="meta">146 ejercicios, cada uno con animación, músculos (<code>EX_MUSCLES</code>), 3 pasos y un consejo. No se guarda: viene en el código. Sus ids nunca cambian.</div>
+      </div>
+      <div class="t set" style="border-color:var(--orange)">
+        <div class="th" style="background:var(--orange)"><b>Tipo de ejercicio <code style="color:#fff">t</code></b><code style="color:#FFE3CC">qué significan w y r</code></div>
+        <div class="f"><span></span><code>w</code><span class="ty">peso: w = kg, r = reps</span></div>
+        <div class="f"><span></span><code>bw</code><span class="ty">corporal: w = lastre, r = reps</span></div>
+        <div class="f"><span></span><code>t</code><span class="ty">tiempo: r = segundos</span></div>
+        <div class="f"><span></span><code>c</code><span class="ty">cardio: w = km, r = minutos</span></div>
+      </div>
+    </div>
+
+    <div class="colm">
+      <div class="t" id="T-wo">
+        <div class="th"><b>Entreno</b><code>wo</code></div>
+        <div class="f pk"><span class="k">🔑</span><code>id</code><span class="ty">texto único</span></div>
+        <div class="f fk" id="wo-rid"><span class="k">🔗</span><code>rid</code><span class="ty">→ Rutina.id (si salió de una)</span></div>
+        <div class="f"><span></span><code>name</code><span class="ty">texto</span></div>
+        <div class="f"><span></span><code>start · end</code><span class="ty">fecha y hora (ms)</span></div>
+        <div class="f"><span></span><code>note</code><span class="ty">texto</span></div>
+        <div class="f"><span class="k">📋</span><code>items[ ]</code><span class="ty">ejercicios hechos</span></div>
+        <div class="sub2">
+          <div class="sh">items[ ]</div>
+          <div class="f fk" id="wo-ex"><span class="k">🔗</span><code>ex</code><span class="ty">→ Ejercicio.id</span></div>
+          <div class="f"><span></span><code>note?</code><span class="ty">texto</span></div>
+          <div class="f"><span></span><code>sets[ ]</code><span class="ty">series hechas</span></div>
+          <div class="sub2 sub3">
+            <div class="sh">sets[ ]</div>
+            <div class="f"><span></span><code>w · r</code><span class="ty">según el tipo <code>t</code></span></div>
+            <div class="f"><span></span><code>warm?</code><span class="ty">aproximación (no cuenta)</span></div>
+            <div class="f"><span></span><code>k?</code><span class="ty">'top' · 'back'</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="t">
+        <div class="th"><b>Peso corporal</b><code>bw</code></div>
+        <div class="f pk"><span class="k">🔑</span><code>id</code><span class="ty">texto único</span></div>
+        <div class="f"><span></span><code>date</code><span class="ty">'AAAA-MM-DD'</span></div>
+        <div class="f"><span></span><code>w</code><span class="ty">kg</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span>🔑 clave (id)</span>
+    <span><i class="sw" style="background:var(--blue-l)"></i>🔗 referencia a otra tabla</span>
+    <span>📋 lista dentro del registro</span>
+    <span><i class="sw" style="border:2px dashed var(--mut)"></i>datos fijos del código</span>
+    <span>Al importar, <code>cleanBackup()</code> revisa cada campo antes de guardarlo.</span>
+  </div>
+
+  <svg id="links"></svg>
+  <script>
+    // Dibuja las relaciones entre tablas a partir de la posición real de cada elemento
+    const svg = document.getElementById('links');
+    svg.setAttribute('width', document.body.scrollWidth); svg.setAttribute('height', document.body.scrollHeight);
+    const r = id => document.getElementById(id).getBoundingClientRect();
+    const C = '#1E4FD8', NS = 'http://www.w3.org/2000/svg';
+    const path = (d) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', C); p.setAttribute('stroke-width', '2.5'); svg.appendChild(p); };
+    const head = (x, y, dir) => { const p = document.createElementNS(NS, 'path'); const s = 9;
+      const d = dir === 'r' ? `M${x} ${y} l${-s * 1.3} ${-s * .75} v${s * 1.5}z` : dir === 'l' ? `M${x} ${y} l${s * 1.3} ${-s * .75} v${s * 1.5}z` : `M${x} ${y} l${-s * .75} ${-s * 1.3} h${s * 1.5}z`;
+      p.setAttribute('d', d); p.setAttribute('fill', C); svg.appendChild(p); };
+    const label = (x, y, t) => { const l = document.createElement('div'); l.className = 'lab'; l.textContent = t; document.body.appendChild(l); l.style.left = (x - l.offsetWidth / 2) + 'px'; l.style.top = (y - l.offsetHeight / 2) + 'px'; };
+    const ex = r('T-ex'), cat = r('T-cat');
+    // Rutina.items.ex → Ejercicio propio y catálogo
+    { const a = r('rt-ex'), y = a.top + a.height / 2, x0 = a.right, xm = x0 + 30, x1 = ex.left, y1 = ex.top + 22, y2 = cat.top + 22;
+      path(`M${x0} ${y} H${xm} V${y1} H${x1}`); head(x1, y1, 'r'); path(`M${xm} ${y} V${y2} H${cat.left}`); head(cat.left, y2, 'r');
+      label(xm + 25, (y + y2) / 2 + 40, 'muchos a 1'); }
+    // Entreno.items.ex → Ejercicio propio y catálogo
+    { const a = r('wo-ex'), y = a.top + a.height / 2, x0 = a.left, xm = x0 - 30, y1 = ex.top + 22, y2 = cat.top + 22;
+      path(`M${x0} ${y} H${xm} V${y1} H${ex.right}`); head(ex.right, y1, 'l'); path(`M${xm} ${y} V${y2} H${cat.right}`); head(cat.right, y2, 'l');
+      label(xm - 25, (y + y2) / 2 + 40, 'muchos a 1'); }
+    // Entreno.rid → Rutina (por arriba de las tablas)
+    { const a = r('wo-rid'), rt = r('T-rt'), y = a.top + a.height / 2, x0 = a.right, xr = x0 + 22, top = rt.top - 26, xt = rt.left + rt.width * .55;
+      path(`M${x0} ${y} H${xr} V${top} H${xt} V${rt.top}`); head(xt, rt.top, 'd'); label((xr + xt) / 2, top, 'cada entreno puede venir de una rutina'); }
+  </script>
+</body>
+</html>

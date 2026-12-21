@@ -35,20 +35,30 @@ Como los datos están solo en tu dispositivo, haz una copia en Google Drive de v
   Las versiones anteriores y lo que cambió en cada una están en [*Releases*](../../releases) y en el [registro de cambios](CHANGELOG.md).
 - **Web (Android, iPhone o computador):** abre **https://ranasaurio.github.io/hercules/** y elige "Instalar app" o "Añadir a pantalla de inicio".
 
-## Cómo funciona por dentro
+## Arquitectura
 
-Hércules es una sola página web (HTML, CSS y JavaScript, sin frameworks) que corre igual en el navegador y dentro de la app de Android. No hay servidor: todo pasa en tu teléfono.
+Hércules es una aplicación de una sola página (SPA) hecha con HTML, CSS y JavaScript, sin frameworks ni servidor. El mismo archivo corre en el navegador como app web instalable (PWA) y dentro de la app de Android, en un WebView.
 
 <p align="center">
-  <img src="docs/img/funcionamiento.png" alt="Diagrama: tú usas las pantallas; las pantallas guardan tus datos y muestran estadísticas; los datos se guardan en la memoria del teléfono y en copias de seguridad; en Android, un puente da acceso a guardar en Drive, recordatorios, pantalla encendida y colores de las barras." width="100%">
+  <img src="docs/img/arquitectura.png" alt="Diagrama de arquitectura por capas: plataforma (PWA o WebView de Android), interfaz (render, eventos, pantallas y gráficos), lógica y estado (estado S, estadísticas y catálogo), base de datos local en localStorage (hierro.v1 y hierro.active) y archivos de copia; a la derecha, el código nativo de Android (MainActivity, Client, Chrome, Bridge, Op y Rem) conectado a la interfaz por window.HierroAndroid." width="100%">
 </p>
 
-- **Pantallas:** cada sección (Inicio, Rutinas, Historial, Progreso, Peso, Ajustes y el entreno en curso) se dibuja a partir de los datos.
-- **Datos:** rutinas, entrenos, ejercicios propios y peso corporal viven en la memoria del navegador o del WebView. Cada cambio se guarda al instante.
-- **Copias:** al importar, la app revisa cada registro antes de aceptarlo, para que un archivo dañado no rompa nada.
-- **Android:** la app nativa es un WebView pequeño que carga la misma página. Añade lo que el navegador no da: guardar archivos en Drive, recordatorios con la app cerrada y mantener la pantalla encendida.
+| Capa | Archivos | Qué hace |
+|---|---|---|
+| **Interfaz** | `ui.js`, `main.js`, `views.js`, `workout.js`, `settings.js`, `charts.js`, `body.js`, `demo.js` | Dibuja cada pantalla como HTML a partir del estado. Los toques llegan por delegación de eventos (`data-a` → `A.nombre()`). |
+| **Lógica y estado** | `core.js`, `data.js` | Guarda el estado `S` en memoria, lo cambia solo con `put()` y `remove()`, calcula récords y estadísticas, y revisa las copias importadas. |
+| **Base de datos local** | `localStorage` | `hierro.v1` guarda todo como JSON; `hierro.active`, el entreno en curso. No hay base de datos remota. |
+| **Nativo Android** | `android/smali/` | WebView, puente `HierroAndroid` (guardar archivos, recordatorios, pantalla encendida, barras) y alarmas con notificaciones. |
 
-Así se arman las dos versiones a partir del mismo código:
+### Modelo de datos
+
+<p align="center">
+  <img src="docs/img/datos.png" alt="Modelo de datos: tablas Rutina (rt), Ejercicio propio (ex), Entreno (wo), Peso corporal (bw), Ajustes (settings) y el catálogo fijo de data.js. Entreno.rid apunta a Rutina.id; los items de Rutina y de Entreno apuntan a un ejercicio propio o del catálogo." width="100%">
+</p>
+
+### Construcción
+
+El mismo código se convierte en la app web y en el APK:
 
 <p align="center">
   <img src="docs/img/construccion.png" alt="Diagrama: el código fuente pasa por build.py, que genera la app web (publicada en GitHub Pages) y, con build_apk.py, el APK que se publica en Releases." width="100%">
