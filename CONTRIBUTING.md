@@ -64,12 +64,12 @@ Abre http://localhost:8765 y, en las herramientas de desarrollo del navegador (`
 
 El APK oficial se firma con una llave privada que **no** está en el repositorio. Para construir tu propio APK:
 
-1. Descarga las herramientas: `python tools/get_tools.py`
+1. Descarga las herramientas: `python tools/get_tools.py`. Revisa la huella SHA-256 de cada una y no usa un archivo que no coincida.
 2. Crea tu llave (pide una contraseña; guárdala bien):
    ```
    keytool -genkeypair -v -keystore keystore/hierro-release.jks -alias hierro -keyalg RSA -keysize 4096 -validity 10000
    ```
 3. Escribe la contraseña en `keystore/clave.txt` (una sola línea) o en la variable de entorno `HERCULES_KEYSTORE_PASS`.
-4. Construye: `python tools/build_apk.py`
+4. Construye: `python tools/build_apk.py`. La contraseña le llega al firmador por la entrada estándar, no por la línea de comandos. Si tiene espacios, va en la línea de comandos y el script te avisa.
 
 La carpeta `keystore/` está en `.gitignore`: **nunca subas la llave ni la contraseña**. Un APK firmado con otra llave no se puede instalar encima del oficial; si publicas tu propia versión para otras personas, cambia también el nombre del paquete para que no choque con la app oficial.
