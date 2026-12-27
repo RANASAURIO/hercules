@@ -2,7 +2,7 @@
 
 Los cambios importantes de cada versión. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [1.4] - sin publicar
+## [1.4] - 2026-12-27
 
 ### Cambiado
 - Las series de calentamiento (C) ahora se llaman de aproximación (A). Siguen sin contar para récords ni volumen.
