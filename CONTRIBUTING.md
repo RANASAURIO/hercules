@@ -45,7 +45,7 @@ Abre http://localhost:8765 y, en las herramientas de desarrollo del navegador (`
    ```
    Todas las pruebas deben salir con ✔.
 3. Si cambias algo visible, revisa la app en el navegador en tamaño de teléfono y en tema claro y oscuro.
-4. Si tocas el código de Android (`android/smali`), prueba el APK en un teléfono real y dilo en el *pull request*.
+4. Si tocas el código de Android (`android/smali`), prueba el APK en un teléfono real y dilo en el *pull request*. GitHub Actions solo comprueba que compila (`python tools/build_apk.py --sin-firmar`), no que funcione.
 
 ## Pull requests
 

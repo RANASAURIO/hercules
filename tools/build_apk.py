@@ -5,6 +5,7 @@ Uso:
   python tools/build_apk.py                 # compila con la versión actual
   python tools/build_apk.py --version 1.3   # sube versionCode en 1 y pone versionName 1.3
   python tools/build_apk.py --install       # además lo instala en el teléfono conectado por USB (adb)
+  python tools/build_apk.py --sin-firmar    # solo comprueba que compila (sin llave); lo usa GitHub Actions
 
 Pasos: build.py (web) → copia la app y los íconos a android/ → apktool → firma (misma llave siempre)
 Resultado: build/Hercules-<versión>.apk
@@ -73,18 +74,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--version', help='nuevo versionName, por ejemplo 1.3 (sube versionCode)')
     ap.add_argument('--install', action='store_true', help='instalar con adb en el teléfono conectado')
+    ap.add_argument('--sin-firmar', action='store_true',
+                    help='solo compilar, sin firmar ni usar la llave (para comprobar android/ en GitHub Actions)')
     args = ap.parse_args()
+    if args.sin_firmar and (args.version or args.install):
+        sys.exit('--sin-firmar no se puede usar con --version ni con --install.')
 
     apktool = os.path.join(BIN, 'apktool.jar')
     signer = os.path.join(BIN, 'uber-apk-signer.jar')
-    if not (os.path.exists(apktool) and os.path.exists(signer)):
+    if not os.path.exists(apktool) or (not args.sin_firmar and not os.path.exists(signer)):
         sys.exit('Faltan las herramientas. Ejecuta primero:  python tools/get_tools.py')
     if not shutil.which('java'):
         sys.exit('No se encontró Java. Instala un JDK 17 o más nuevo y vuelve a abrir la terminal.')
-    if not os.path.exists(KEYSTORE):
-        sys.exit(f'No está la llave de firma ({KEYSTORE}). Sin esa llave el APK no podrá instalarse encima del anterior.\n'
-                 'Si es la primera vez que construyes tu propia versión, lee CONTRIBUTING.md, sección "Tu propia llave de firma".')
-    password = keystore_password()
+    if not args.sin_firmar:
+        if not os.path.exists(KEYSTORE):
+            sys.exit(f'No está la llave de firma ({KEYSTORE}). Sin esa llave el APK no podrá instalarse encima del anterior.\n'
+                     'Si es la primera vez que construyes tu propia versión, lee CONTRIBUTING.md, sección "Tu propia llave de firma".')
+        password = keystore_password()
 
     if args.version:
         bump(args.version)
@@ -101,6 +107,9 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     unsigned = os.path.join(OUT, 'hercules-unsigned.apk')
     run(['java', '-jar', apktool, 'b', AND, '-o', unsigned])
+    if args.sin_firmar:
+        print(f'\nAPK sin firmar listo (solo para comprobar que compila): {unsigned}')
+        return
     # 4) alinear y firmar (v2 + v3) con la llave de siempre
     signed_dir = os.path.join(OUT, 'signed')
     shutil.rmtree(signed_dir, ignore_errors=True)

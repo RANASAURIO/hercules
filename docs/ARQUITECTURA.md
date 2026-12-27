@@ -22,6 +22,9 @@ Hércules es una app de registro de gym en español: planear rutinas, registrar 
 | Pruebas automáticas | `cd tests && npm install && npx playwright install chromium && npm test` |
 | Construir el APK firmado | `python tools/build_apk.py --version 1.3` (sube versionCode solo) |
 | Instalar en el teléfono por USB | `python tools/build_apk.py --install` (necesita `adb`) |
+| Comprobar que el APK compila, sin llave | `python tools/build_apk.py --sin-firmar` (es lo que hace GitHub Actions) |
+
+En GitHub Actions, `pruebas.yml` corre las pruebas y compila el APK sin firmar en cada *pull request*. En `main`, `pages.yml` corre esas mismas comprobaciones y publica la web solo si pasan.
 
 En Windows, si `python` no existe, usa `py`. Requisitos: Python 3.10+ con Pillow (`pip install pillow`), Java JDK 17+ (solo para el APK) y Node.js 18+ (solo para las pruebas).
 
