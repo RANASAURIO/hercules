@@ -53,17 +53,37 @@ function go(tab) {
 }
 function push(v) {
   ui.stack.push(v);
-  if (STANDALONE) try { history.pushState({ h: 1 }, ''); } catch (e) {}
   render(); window.scrollTo(0, 0);
 }
 function back() {
   if (sheets.length) { closeSheet(); return; }
   if (ui.stack.length) { ui.stack.pop(); render(); window.scrollTo(0, 0); }
 }
+
+// Botón atrás de la web instalada. Mientras haya algo que cerrar (una hoja, el entreno, una vista
+// encima o una pestaña que no es Inicio) la app tiene UNA entrada propia en el historial; cuando no
+// queda nada, la quita. Así cerrar con la ✕ o cambiar de pestaña no deja entradas sobrantes, y
+// atrás hace lo mismo que el botón atrás de Android (hierroBack).
+// Al recargar, la entrada de la app puede seguir ahí (también las { h | s | w } de versiones anteriores)
+const hist = { armed: STANDALONE && !!history.state, skip: 0, queued: false };
+function canGoBack() { return !!(sheets.length || (typeof W !== 'undefined' && W && W.open) || ui.stack.length || ui.tab !== 'home'); }
+function syncHistory() {
+  // Se espera al final de la acción: cerrar una hoja y abrir otra en seguida no toca el historial
+  if (!STANDALONE || hist.queued) return;
+  hist.queued = true;
+  setTimeout(() => {
+    hist.queued = false;
+    if (hist.skip) return;  // un history.back() nuestro aún no termina; popstate vuelve a llamar
+    const want = canGoBack();
+    if (want && !hist.armed) { try { history.pushState({ hercules: 1 }, ''); hist.armed = true; } catch (e) {} }
+    else if (!want && hist.armed) { hist.armed = false; hist.skip++; history.back(); }
+  }, 0);
+}
 if (STANDALONE) window.addEventListener('popstate', () => {
-  if (sheets.length) closeSheet();
-  else if (W && W.open) minimizeWorkout();
-  else if (ui.stack.length) { ui.stack.pop(); render(); }
+  if (hist.skip) { hist.skip--; syncHistory(); return; }
+  hist.armed = false;
+  window.hierroBack();
+  syncHistory();
 });
 
 let renderQueued = false;
@@ -88,6 +108,7 @@ function render() {
   $('#view').innerHTML = html;
   if (keep) { const el = $(`[data-keep="${keep}"]`); if (el) { el.focus(); try { el.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
   $$('.tab').forEach(b => b.setAttribute('aria-current', b.dataset.tab === ui.tab ? 'page' : 'false'));
+  syncHistory();
   drawCharts($('#view'));
   if (typeof startDemos === 'function') startDemos();
   renderLive();
@@ -111,7 +132,7 @@ function openSheet({ title = '', body = '', foot = '', cls = '', onMount = null,
   document.body.appendChild(scrim);
   const entry = { el: scrim, onClose };
   sheets.push(entry);
-  if (STANDALONE) try { history.pushState({ s: 1 }, ''); } catch (e) {}
+  syncHistory();
   if (onMount) onMount(scrim.querySelector('.sheet'));
   return entry;
 }
@@ -122,6 +143,7 @@ function closeSheet(entry) {
   if (i >= 0) sheets.splice(i, 1);
   e.el.remove();
   if (e.onClose) e.onClose();
+  syncHistory();
 }
 function sheetBody(entry, html) { entry.el.querySelector('.sheet-b').innerHTML = html; }
 

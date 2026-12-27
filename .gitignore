@@ -6,6 +6,7 @@ build/
 hercules-app.zip
 android/build/
 android/assets/
+android/AndroidManifest.xml.orig
 tools/bin/
 tests/node_modules/
 __pycache__/
@@ -15,6 +16,10 @@ keystore/
 *.jks
 *.keystore
 clave.txt
+
+# Ajustes personales de Claude Code (cada quien tiene los suyos)
+.claude/settings.local.json
+CLAUDE.local.md
 
 # Archivos del sistema
 .DS_Store

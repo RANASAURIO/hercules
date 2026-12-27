@@ -78,7 +78,7 @@ function startWorkout(rtId, fromWo) {
 function openWorkout() {
   if (!cur()) return;
   W.open = true;
-  if (STANDALONE) try { history.pushState({ w: 1 }, ''); } catch (e) {}
+  syncHistory();
   renderWorkout();
   if (ACTIVE && !EDIT) keepAwake(true);
   renderLive();

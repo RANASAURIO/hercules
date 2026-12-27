@@ -89,6 +89,57 @@ async function open(browser, { url, data = null, init = null } = {}) {
     await ctx.close();
   }
 
+  // 2b) Botón atrás en la web instalada: sin entradas sobrantes en el historial
+  {
+    const { ctx, page } = await open(browser, { url: WEB, data: seed() });
+    const st = () => page.url() !== WEB ? { fuera: true } : page.evaluate(() => ({ tab: ui.tab, stack: ui.stack.length, sheets: sheets.length, wo: !!(W && W.open), state: history.state }));
+    const atras = async () => { await page.goBack(); await page.waitForTimeout(200); };
+    // Una hoja cerrada con la ✕ no deja entrada: luego atrás vuelve de la pestaña a Inicio
+    await page.evaluate(() => openSheet({ title: 'Prueba', body: 'x' })); await page.waitForTimeout(100);
+    await page.click('.scrim [data-a="sheet-close"]'); await page.waitForTimeout(200);
+    ok((await st()).state === null, 'cerrar una hoja con la ✕ no deja una entrada en el historial');
+    await page.click('.tab[data-tab="routines"]'); await page.waitForTimeout(200);
+    await atras();
+    let s = await st();
+    ok(s.tab === 'home' && page.url() === WEB, `atrás vuelve de otra pestaña a Inicio (${s.tab})`);
+    // Una vista abierta y cerrada con su flecha tampoco deja entrada
+    await page.click('.tab[data-tab="progress"]');
+    await page.click('[data-a="ex-open"][data-id="press-banca"]'); await page.waitForTimeout(300);
+    await page.click('.top [data-a="back"]'); await page.waitForTimeout(200);
+    await atras();
+    s = await st();
+    ok(s.tab === 'home' && s.stack === 0 && page.url() === WEB, `atrás después de cerrar una vista vuelve a Inicio (${s.tab}, ${s.stack})`);
+    // Atrás cierra lo de arriba, un paso a la vez: hoja, vista y pestaña
+    await page.click('.tab[data-tab="progress"]');
+    await page.click('[data-a="ex-open"][data-id="press-banca"]'); await page.waitForTimeout(300);
+    await page.evaluate(() => { openSheet({ title: 'Uno', body: 'x' }); openSheet({ title: 'Dos', body: 'x' }); }); await page.waitForTimeout(100);
+    await atras(); s = await st();
+    ok(s.sheets === 1 && s.stack === 1, `atrás cierra solo la hoja de arriba (${s.sheets} hojas)`);
+    await atras(); s = await st();
+    ok(s.sheets === 0 && s.stack === 1, 'atrás cierra la segunda hoja');
+    await atras(); s = await st();
+    ok(s.stack === 0 && s.tab === 'progress', 'atrás cierra la vista');
+    await atras(); s = await st();
+    ok(s.tab === 'home' && page.url() === WEB, 'atrás vuelve a Inicio sin salir de la app');
+    ok(s.state === null, 'en Inicio, sin nada abierto, no quedan entradas de la app en el historial');
+    // El entreno: minimizarlo con su botón no deja entrada; atrás lo minimiza
+    if (page.url() !== WEB) await page.goto(WEB);
+    await page.click('.tab[data-tab="routines"]');
+    await page.click('[data-a="start-rt"] >> nth=0'); await page.waitForTimeout(300);
+    await page.click('#layer [data-a="wo-min"]'); await page.waitForTimeout(200);
+    await atras(); s = await st();
+    ok(s.tab === 'home' && !s.wo && page.url() === WEB, `minimizar el entreno no deja entrada sobrante (${s.tab})`);
+    await page.click('#live'); await page.waitForTimeout(300);
+    await atras(); s = await st();
+    ok(!s.wo && page.url() === WEB, 'atrás minimiza el entreno');
+    // Recargar con algo abierto: la app quita la entrada que quedó
+    await page.evaluate(() => openSheet({ title: 'Prueba', body: 'x' })); await page.waitForTimeout(100);
+    await page.reload(); await page.waitForTimeout(2400);
+    ok((await st()).state === null, 'al recargar sin nada abierto, no queda la entrada anterior');
+    ok(!page.errs.length, `sin errores con el botón atrás ${page.errs.join(' | ')}`);
+    await ctx.close();
+  }
+
   // 3) Entreno completo
   {
     const { ctx, page } = await open(browser, { url: WEB, data: seed() });

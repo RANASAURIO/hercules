@@ -22,6 +22,9 @@ Hércules es una app de registro de gym en español: planear rutinas, registrar 
 | Pruebas automáticas | `cd tests && npm install && npx playwright install chromium && npm test` |
 | Construir el APK firmado | `python tools/build_apk.py --version 1.3` (sube versionCode solo) |
 | Instalar en el teléfono por USB | `python tools/build_apk.py --install` (necesita `adb`) |
+| Comprobar que el APK compila, sin llave | `python tools/build_apk.py --sin-firmar` (es lo que hace GitHub Actions) |
+
+En GitHub Actions, `pruebas.yml` corre las pruebas y compila el APK sin firmar en cada *pull request*. En `main`, `pages.yml` corre esas mismas comprobaciones y publica la web solo si pasan.
 
 En Windows, si `python` no existe, usa `py`. Requisitos: Python 3.10+ con Pillow (`pip install pillow`), Java JDK 17+ (solo para el APK) y Node.js 18+ (solo para las pruebas).
 
@@ -154,4 +157,6 @@ Si tocas smali: respeta `.locals`, usa firmas exactas de la API de Android y vue
 - El aviso de fin de descanso suena solo con la app abierta (la pantalla queda encendida durante el entreno).
 - Los recordatorios de entreno solo existen en el APK: la app web no puede avisar con la página cerrada sin un servidor. Android puede retrasarlos unos minutos para ahorrar batería.
 - Los datos están solo en el dispositivo; desinstalar la app los borra. Por eso existen la copia en Google Drive y el aviso en Inicio.
+- El respaldo automático de Android está desactivado (`allowBackup="false"` en el manifiesto): los datos no se suben a la cuenta de Google. En Android 12 o más nuevo, el paso directo de un teléfono a otro (con cable o al configurar el teléfono nuevo) sí puede llevarlos.
+- El APK usa el tamaño de letra de Android, como máximo 130 % (`applyTextZoom` en `MainActivity.smali`). Con más, algunas pantallas ya no caben a lo ancho.
 - La copia en Google Drive no es automática: Google no permite iniciar sesión dentro de un WebView, y una conexión directa con la API de Drive exigiría migrar el proyecto Android a Gradle.

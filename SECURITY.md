@@ -18,10 +18,11 @@ Hércules es un proyecto personal y voluntario: intentaremos responder en unos d
 
 ## Cómo está protegida la app
 
-- **Sin servidores ni cuentas:** los datos viven solo en el dispositivo. No hay base de datos remota que atacar ni contraseñas que filtrar.
+- **Sin servidores ni cuentas:** los datos viven solo en el dispositivo. No hay base de datos remota que atacar ni contraseñas que filtrar. La app de Android tiene desactivado el respaldo automático de Android (`allowBackup="false"`), así que tus datos no se suben a tu cuenta de Google; solo salen del teléfono si tú guardas una copia.
 - **Política de contenido (CSP):** la página solo ejecuta su propio script, identificado por su huella SHA-256, y solo se conecta a Google Fonts. Un texto con código inyectado no se ejecuta.
 - **Importación revisada:** las copias `.json` pasan por `cleanBackup()`, que descarta claves peligrosas (`__proto__`…), ids inválidos, números fuera de rango y valores desconocidos, y limita el tamaño del archivo a 20 MB.
 - **Texto escapado:** todo lo que escribe la persona se escapa antes de mostrarse.
+- **Herramientas del APK verificadas:** `tools/get_tools.py` compara apktool y uber-apk-signer con su huella SHA-256 antes de usarlos.
 - **CSV seguro:** las celdas que Excel o Sheets ejecutarían como fórmulas (`= + - @`) se exportan como texto.
 - **WebView de Android:** solo navega dentro de la app; los enlaces externos se abren en el navegador. Sin acceso a archivos del teléfono, sin ubicación y sin tráfico sin cifrar. El puente con JavaScript solo guarda archivos `.json` y `.csv` a través del diálogo "Guardar como" del sistema.
 - **Firma del APK:** la llave privada y su contraseña no están en el repositorio.

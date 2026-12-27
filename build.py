@@ -18,7 +18,8 @@ js_body = '\n'.join(read(f) for f in JS_ORDER)
 FONTS = ('<link rel="preconnect" href="https://fonts.googleapis.com">'
          '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
          '<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700'
-         '&family=Barlow+Condensed:wght@500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">')
+         '&family=Barlow+Condensed:wght@500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet" crossorigin>')
+# crossorigin: así el service worker puede ver si la respuesta trae error y no guardarla en caché
 
 def csp(script: str) -> str:
     """Política de seguridad: solo corre el script de la app (por su huella) y solo se conecta a Google Fonts."""
@@ -68,8 +69,11 @@ def page(pwa: bool, apk: bool = False) -> str:
 </html>
 '''
 
-SW = '''const C = 'hercules-v2';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+# Archivos que el service worker guarda al instalarse. Su caché lleva la versión y una huella de estos
+# archivos: si cambia cualquiera (código, íconos, manifest), la web instalada recibe la caché nueva.
+SHELL = ['index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']
+SW = '''const C = '__CACHE__';
+const SHELL = ['./', __SHELL__];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))));
@@ -80,13 +84,13 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (url.origin === location.origin) {
     if (e.request.mode === 'navigate') {
-      e.respondWith(fetch(e.request).then(r => { const cp = r.clone(); caches.open(C).then(c => c.put('./index.html', cp)); return r; })
+      e.respondWith(fetch(e.request).then(r => { if (r.ok) { const cp = r.clone(); caches.open(C).then(c => c.put('./index.html', cp)); } return r; })
         .catch(() => caches.match('./index.html')));
       return;
     }
     e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
   } else if (/fonts\\.(googleapis|gstatic)\\.com$/.test(url.host)) {
-    e.respondWith(caches.open(C).then(c => c.match(e.request).then(r => r || fetch(e.request).then(res => { c.put(e.request, res.clone()); return res; }))));
+    e.respondWith(caches.open(C).then(c => c.match(e.request).then(r => r || fetch(e.request).then(res => { if (res.ok) c.put(e.request, res.clone()); return res; }))));
   }
 });
 '''
@@ -124,6 +128,13 @@ def adaptive_fg(size: int) -> Image.Image:
     emblem.draw_emblem(im, ((S - side) / 2, (S - side) / 2 - S * 0.008, side), (201, 101, 58), (234, 219, 194))
     return im.resize((size, size), Image.LANCZOS)
 
+def service_worker(pwa: str) -> str:
+    h = hashlib.sha256()
+    for f in SHELL:
+        h.update(open(os.path.join(pwa, f), 'rb').read())
+    cache = f'hercules-{VERSION}-{h.hexdigest()[:10]}'
+    return SW.replace('__CACHE__', cache).replace('__SHELL__', ', '.join(json.dumps('./' + f) for f in SHELL))
+
 def main():
     pwa = os.path.join(ROOT, 'pwa')
     shutil.rmtree(os.path.join(ROOT, 'dist'), ignore_errors=True)  # carpeta de versiones anteriores, ya no se genera
@@ -136,11 +147,11 @@ def main():
         icon(px, False).save(os.path.join(ROOT, 'apk', 'mipmap-' + d, 'ic_launcher.png'))
         fg = adaptive_fg(px * 9 // 4)
         fg.save(os.path.join(ROOT, 'apk', 'mipmap-' + d, 'ic_launcher_fg.png'))
-    write(os.path.join(pwa, 'sw.js'), SW)
     json.dump(MANIFEST, open(os.path.join(pwa, 'manifest.webmanifest'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     icon(192, False).save(os.path.join(pwa, 'icon-192.png'))
     icon(512, False).save(os.path.join(pwa, 'icon-512.png'))
     icon(512, True).save(os.path.join(pwa, 'icon-maskable-512.png'))
+    write(os.path.join(pwa, 'sw.js'), service_worker(pwa))
     zp = os.path.join(ROOT, 'hercules-app.zip')
     with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED) as z:
         for f in sorted(os.listdir(pwa)):
