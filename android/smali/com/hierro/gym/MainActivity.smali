@@ -22,6 +22,63 @@
 
 
 # virtual methods
+# Tamaño de letra del WebView: el que eligió la persona en Android (fontScale), pero como máximo
+# 130 %. Con más, algunas pantallas ya no caben a lo ancho.
+.method public applyTextZoom()V
+    .locals 3
+
+    iget-object v0, p0, Lcom/hierro/gym/MainActivity;->web:Landroid/webkit/WebView;
+
+    if-eqz v0, :cond_0
+
+    invoke-virtual {p0}, Landroid/app/Activity;->getResources()Landroid/content/res/Resources;
+
+    move-result-object v1
+
+    invoke-virtual {v1}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
+
+    move-result-object v1
+
+    iget v1, v1, Landroid/content/res/Configuration;->fontScale:F
+
+    # 1.3f
+    const v2, 0x3fa66666
+
+    invoke-static {v1, v2}, Ljava/lang/Math;->min(FF)F
+
+    move-result v1
+
+    # 100.0f
+    const/high16 v2, 0x42c80000
+
+    mul-float/2addr v1, v2
+
+    invoke-static {v1}, Ljava/lang/Math;->round(F)I
+
+    move-result v1
+
+    invoke-virtual {v0}, Landroid/webkit/WebView;->getSettings()Landroid/webkit/WebSettings;
+
+    move-result-object v0
+
+    invoke-virtual {v0, v1}, Landroid/webkit/WebSettings;->setTextZoom(I)V
+
+    :cond_0
+    return-void
+.end method
+
+# fontScale está en configChanges (la actividad no se reinicia y el entreno abierto sigue igual),
+# así que al cambiar el tamaño de letra hay que aplicarlo aquí.
+.method public onConfigurationChanged(Landroid/content/res/Configuration;)V
+    .locals 0
+
+    invoke-super {p0, p1}, Landroid/app/Activity;->onConfigurationChanged(Landroid/content/res/Configuration;)V
+
+    invoke-virtual {p0}, Lcom/hierro/gym/MainActivity;->applyTextZoom()V
+
+    return-void
+.end method
+
 .method protected onCreate(Landroid/os/Bundle;)V
     .locals 5
 
@@ -49,9 +106,8 @@
 
     invoke-virtual {v1, v3}, Landroid/webkit/WebSettings;->setMediaPlaybackRequiresUserGesture(Z)V
 
-    const/16 v3, 0x64
-
-    invoke-virtual {v1, v3}, Landroid/webkit/WebSettings;->setTextZoom(I)V
+    # tamaño de letra: sigue el de Android, como máximo 130 % (ver applyTextZoom)
+    invoke-virtual {p0}, Lcom/hierro/gym/MainActivity;->applyTextZoom()V
 
     # seguridad: sin acceso a archivos del teléfono ni ubicación (los assets siguen funcionando)
     const/4 v3, 0x0
