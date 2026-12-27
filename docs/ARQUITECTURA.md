@@ -157,4 +157,6 @@ Si tocas smali: respeta `.locals`, usa firmas exactas de la API de Android y vue
 - El aviso de fin de descanso suena solo con la app abierta (la pantalla queda encendida durante el entreno).
 - Los recordatorios de entreno solo existen en el APK: la app web no puede avisar con la página cerrada sin un servidor. Android puede retrasarlos unos minutos para ahorrar batería.
 - Los datos están solo en el dispositivo; desinstalar la app los borra. Por eso existen la copia en Google Drive y el aviso en Inicio.
+- El respaldo automático de Android está desactivado (`allowBackup="false"` en el manifiesto): los datos no se suben a la cuenta de Google. En Android 12 o más nuevo, el paso directo de un teléfono a otro (con cable o al configurar el teléfono nuevo) sí puede llevarlos.
+- El APK usa el tamaño de letra de Android, como máximo 130 % (`applyTextZoom` en `MainActivity.smali`). Con más, algunas pantallas ya no caben a lo ancho.
 - La copia en Google Drive no es automática: Google no permite iniciar sesión dentro de un WebView, y una conexión directa con la API de Drive exigiría migrar el proyecto Android a Gradle.
