@@ -14,6 +14,8 @@ Los cambios importantes de cada versión. El formato sigue [Keep a Changelog](ht
 - "Borrar todos mis datos" ahora los quita de verdad del dispositivo; antes quedaban guardados, solo ocultos. "Importar → Reemplazar todo" tampoco deja restos de lo anterior.
 - Al terminar un entreno, se guarda en el historial antes de cerrar el entreno en curso: si la app se cierra justo en ese momento, ya no se pierde.
 - Si el teléfono se queda sin espacio y no se pueden guardar los datos, la app lo avisa. Un entreno que no se pudo guardar sigue abierto para intentarlo otra vez.
+- App web instalada: después de cerrar una ventana con la ✕ o de cambiar de pestaña, el botón atrás a veces no hacía nada o te sacaba de la app. Ahora cierra lo que está encima, un paso a la vez, y desde otra pestaña vuelve a Inicio, igual que en la app de Android.
+- App web instalada: al actualizarse recibe también los íconos y el manifest nuevos, y ya no guarda una fuente o una página que llegó con error.
 
 ### Añadido
 - Recordatorios de entreno (app de Android): los días que tengas una rutina asignada, una notificación te dice qué toca, a la hora que elijas (por defecto 5:00 p. m.). Funcionan con la app cerrada y después de reiniciar el teléfono, y no avisan si ese día ya registraste el entreno.
